@@ -18,14 +18,11 @@
   <main>
     <input id="file" type="file" accept="video/*,audio/*,.mp4,.mov,.m4v" hidden>
     <section id="landing" aria-labelledby="drop-title">
-      <div class="drop-card" id="dropzone">
-        <div class="drop-art"><img src="assets/ui/reel-tool-hero.svg" width="1600" height="900" alt=""></div>
-        <div class="drop-copy"><span class="drop-symbol" aria-hidden="true"></span>
+      <div id="dropzone">
         <h1 id="drop-title">Video hier ablegen</h1>
-        <p>Dein Video bleibt auf diesem Rechner.</p>
-        <button id="browse" class="primary">Datei auswählen</button></div>
+        <p>Dein Video wird lokal im Browser verarbeitet. Kein Upload.</p>
+        <button id="browse" type="button">Video hinzufügen</button>
       </div>
-      <button id="demo" class="examples">Beispiel öffnen · Englisch</button>
       <p class="notice" role="status" id="landing-message"></p>
     </section>
     <div id="workspace" hidden>
@@ -88,25 +85,21 @@
       </section>
     </div>
   </main>
-  <footer class="app-footer"><button id="about">Info und Lizenzen</button></footer>
-  <dialog id="asr-info" aria-labelledby="asr-info-title">
+  <footer class="app-footer">
+    <details>
+      <summary>Lizenzen</summary>
+      <a href="https://git.uibk.ac.at/c608169/reel-tool/-/tree/v0.1.2">Quellcode (GPL-3.0-only)</a> ·
+      <a href="THIRD-PARTY-NOTICES.md" download>Drittanbieterhinweise</a>
+    </details>
+  </footer>
+  <dialog id="asr-info" aria-labelledby="asr-info-title" aria-describedby="asr-info-description">
     <div class="info-body">
-      <h2 id="asr-info-title" tabindex="-1" autofocus>Sprache erkennen</h2>
-      <span id="external-link-hint" hidden>Öffnet in einem neuen Tab.</span>
-      <p>Für die <a href="https://de.wikipedia.org/wiki/Spracherkennung" target="_blank" rel="noopener noreferrer" aria-describedby="external-link-hint">automatische <span class="link-tail">Spracherkennung</span></a> (ASR, <em lang="en">Automatic Speech Recognition</em>) nutzt Reel Tool <a href="https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano" target="_blank" rel="noopener noreferrer" aria-describedby="external-link-hint"><strong>Cohere Transcribe 2 <span class="link-tail">Nano</span></strong></a>.</p>
-      <p>Das Modell erstellt ein Transkript mit Wortzeitstempeln. Ein Wortklick führt zur passenden Videostelle. Einzelne Passagen kannst du gezielt anhören.</p>
-      <p>Die Verarbeitung läuft lokal im Browser. Dein Video bleibt auf deinem Rechner.</p>
-      <p>Bei der ersten Spracherkennung lädt der Browser das rund <strong>310&nbsp;MB große Modell</strong> von derselben Adresse wie die App. Deshalb dauert der erste Start länger.</p>
-      <details class="info-more">
-        <summary>Speicherung und Lizenzen</summary>
-        <p>Reel Tool speichert das ASR-Transkript und deine Korrekturen in diesem Browserprofil. Öffne dieselbe Datei erneut, um weiterzuarbeiten. Über die Website-Daten deines Browsers kannst du die gespeicherten Fassungen entfernen.</p>
-        <p>Version 0.1.1 verarbeitet Clips bis zwei Minuten und 128 MiB. Die Wortzeiten sind Schätzungen.</p>
-        <p><a href="https://git.uibk.ac.at/c608169/reel-tool/-/tree/v0.1.1" target="_blank" rel="noopener noreferrer" aria-describedby="external-link-hint">Quellcode (GPL-3.0-only)<span class="link-tail"></span></a> · <a href="THIRD-PARTY-NOTICES.md" download>Drittanbieterhinweise</a></p>
-      </details>
+      <h2 id="asr-info-title">Sprachmodell laden?</h2>
+      <p id="asr-info-description">Beim ersten Start lädt dein Browser das Sprachmodell (rund 310&nbsp;MB).</p>
     </div>
     <form method="dialog" class="info-actions">
-      <button value="ok" class="primary">OK</button>
-      <button value="cancel">Abbruch</button>
+      <button value="start" class="primary" autofocus>Laden und starten</button>
+      <button value="cancel">Abbrechen</button>
     </form>
   </dialog>
 </body>

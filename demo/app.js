@@ -6,28 +6,25 @@ import { stopPreview } from './passage.js';
 const $ = id => document.getElementById(id);
 const video = $('video');
 const source = document.querySelector('.source');
-let file, url, worker, engine, result, busy = false, revision = 0, selection = 0;
+let file, url, worker, engine, result, busy = false, revision = 0;
 const maxBytes = 128 * 1024 * 1024;
 let slot, checking = false, saveFailed = false;
 
 const info = $('asr-info');
-const infoKey = 'reel-tool:asr-info:v1';
-let infoSeen = false;
+const downloadKey = 'reel-tool:asr-download:nano-q4:v1';
+let downloadAccepted = false;
 try {
-  infoSeen = localStorage.getItem(infoKey) === 'ok';
-} catch { /* The dialog also works when browser storage is unavailable. */ }
-if (!infoSeen) info.showModal();
-let infoTrigger;
-$('about').onclick = () => {
-  infoTrigger = $('about');
-  info.returnValue = '';
-  info.showModal();
-};
+  downloadAccepted = localStorage.getItem(downloadKey) === 'ok';
+} catch { /* Remember the decision in memory when storage is unavailable. */ }
+
 info.addEventListener('close', () => {
-  if (info.returnValue === 'ok') {
-    try { localStorage.setItem(infoKey, 'ok'); } catch { /* Dismiss for this visit. */ }
+  if (info.returnValue !== 'start') {
+    $('transcribe').focus();
+    return;
   }
-  (infoTrigger || $('browse')).focus({ preventScroll: true });
+  downloadAccepted = true;
+  try { localStorage.setItem(downloadKey, 'ok'); } catch { /* This visit only. */ }
+  $('form').requestSubmit();
 });
 
 function storageStatus(text, error = false) {
@@ -70,9 +67,8 @@ function limit() {
   return '';
 }
 
-async function loadFile(next, language = 'de') {
+async function loadFile(next) {
   if (!next) return;
-  selection++;
   if (!/^(video|audio)\//.test(next.type) && !/\.(mp4|mov|m4v|webm|mkv|mp3|wav|m4a|ogg|flac|aac)$/i.test(next.name)) {
     $(file ? 'media-message' : 'landing-message').textContent = 'Bitte eine Video- oder Audiodatei wählen.';
     return;
@@ -95,7 +91,7 @@ async function loadFile(next, language = 'de') {
   video.src = url;
   if (old) URL.revokeObjectURL(old);
   $('position').textContent = clock(0);
-  $('language').value = language;
+  $('language').value = 'de';
   $('speed').value = '1';
   $('filename').textContent = next.name;
   $('filename').title = next.name;
@@ -142,19 +138,6 @@ async function loadFile(next, language = 'de') {
 
 function fileSize() {
   return (file.size / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' MB';
-}
-
-async function example(path, name, language) {
-  const request = ++selection;
-  $('landing-message').textContent = 'Beispiel wird geöffnet …';
-  try {
-    const response = await fetch('./assets/' + path);
-    if (!response.ok) throw new Error();
-    const blob = await response.blob();
-    if (request === selection) loadFile(new File([blob], name, { type: 'video/mp4' }), language);
-  } catch {
-    if (request === selection) $('landing-message').textContent = 'Beispiel fehlt. Bitte eine Datei auswählen.';
-  }
 }
 
 function stopRun(message) {
@@ -215,6 +198,11 @@ $('form').onsubmit = async event => {
   if (busy || checking || !file) return;
   const problem = limit();
   if (problem) { $('run-message').textContent = problem; return; }
+  if (!downloadAccepted) {
+    info.returnValue = '';
+    if (!info.open) info.showModal();
+    return;
+  }
   const run = ++revision;
   busy = true;
   controls();
@@ -251,8 +239,6 @@ $('settings').onclick = () => {
 $('cancel').onclick = () => stopRun('Spracherkennung abgebrochen.');
 $('browse').onclick = $('replace').onclick = () => $('file').click();
 $('file').onchange = () => { loadFile($('file').files[0]); $('file').value = ''; };
-$('demo').onclick = () => example('demo.mp4', 'Fleurs.mp4', 'en');
-
 
 for (const name of ['dragenter', 'dragover']) document.addEventListener(name, e => {
   if (!e.dataTransfer.types.includes('Files')) return;
@@ -288,7 +274,7 @@ window.addEventListener('beforeunload', e => {
   if (saveFailed) { e.preventDefault(); e.returnValue = ''; }
 });
 document.addEventListener('keydown', e => {
-  if (e.code !== 'Space' || !file || e.target.closest('input, select, button, textarea, video, a, summary')) return;
+  if (e.code !== 'Space' || info.open || !file || e.target.closest('input, select, button, textarea, video, a, summary')) return;
   e.preventDefault();
   toggleVideo();
 });

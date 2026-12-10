@@ -1,17 +1,17 @@
 # Reel Tool
 
-Version **0.1.1**. Sprache in kurzen Videos erkennen, einzelne Stellen anhören
+Version **0.1.2**. Sprache in kurzen Videos erkennen, einzelne Stellen anhören
 und ein ASR-Transkript mit Wortzeitstempeln bearbeiten. Video, Audio und
 Spracherkennung bleiben im Browser. Das Werkzeug benötigt kein Konto.
 
-Der [Eintrag im Mediensprache-Portal](http://germanistik-mediensprache.uibk.ac.at/) führt zur jeweils verfügbaren Fassung.
+[Reel Tool im Browser öffnen](http://germanistik-mediensprache.uibk.ac.at/reel-tool/).
 
 ## Verwenden
 
-1. Video ablegen oder das englische FLEURS-Beispiel öffnen. Die aktuelle
+1. Video ablegen oder über **Video hinzufügen** öffnen. Die aktuelle
    Version verarbeitet bis zu zwei Minuten und 128 MiB je Datei.
-2. Sprache auswählen und **Sprache erkennen** starten. Beim ersten Lauf lädt
-   der Browser das rund 310 MB große Nano-Modell vom selben Server wie die App.
+2. Sprache auswählen und **Sprache erkennen** anklicken. Beim ersten Lauf den
+   Modelldownload mit **Laden und starten** bestätigen (rund 310 MB).
 3. Ein Wort anklicken, um im Video zu springen. Die Wiedergabetaste jeder
    Tabellenzeile spielt nur diese Passage. Mit `/` suchen und mit Enter
    oder Umschalt-Enter zum nächsten oder vorherigen Treffer wechseln.
@@ -75,6 +75,6 @@ für das Mediensprache-Portal.
 
 Anwendungscode © 2026 Daniel Pfurtscheller, [GPL-3.0-only](LICENSE).
 Die [Drittanbieterhinweise](demo/THIRD-PARTY-NOTICES.md) dokumentieren
-Modell, Laufzeit, Schriften, Icons und Beispielaufnahme. Die CPU-Inferenz
+Modell, Laufzeit, Schriften und Icons. Die CPU-Inferenz
 verwendet Cohere Transcribe 2 Nano, den Earshot-Port und ONNX Runtime Web.
 [Modellrevision und Prüfsummen](demo/model-provenance.json).

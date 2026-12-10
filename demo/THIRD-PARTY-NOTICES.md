@@ -24,11 +24,6 @@ Reel Tool uses the following third-party work:
   https://github.com/emn178/js-sha256
   The unmodified browser script
   hashes media on HTTP. See `vendor/js-sha256/LICENSE.txt`.
-- **FLEURS**, Google, CC BY 4.0:
-  https://huggingface.co/datasets/google/fleurs
-  The bundled public English benchmark audio is Earshot's `app/assets/bench.wav`.
-  Adaptation: AAC audio in an MP4 with a generated plain video track.
-  https://creativecommons.org/licenses/by/4.0/
 
 The user interface bundles IBM Plex Sans and IBM Plex Mono by IBM under
 the SIL Open Font License 1.1 (assets/ui/fonts/ibm-plex-OFL.txt), and icons
