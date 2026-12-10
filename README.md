@@ -1,0 +1,79 @@
+# Reel Tool
+
+Version **0.1**. Sprache in kurzen Videos erkennen, einzelne Stellen anhören
+und ein ASR-Transkript mit Wortzeitstempeln bearbeiten. Video, Audio und
+Spracherkennung bleiben im Browser. Das Werkzeug benötigt kein Konto.
+
+Der [Eintrag im Mediensprache-Portal](http://germanistik-mediensprache.uibk.ac.at/) führt zur jeweils verfügbaren Fassung.
+
+## Verwenden
+
+1. Video ablegen oder das englische FLEURS-Beispiel öffnen. Die aktuelle
+   Version verarbeitet bis zu zwei Minuten und 128 MiB je Datei.
+2. Sprache auswählen und **Sprache erkennen** starten. Beim ersten Lauf lädt
+   der Browser das rund 310 MB große Nano-Modell vom selben Server wie die App.
+3. Ein Wort anklicken, um im Video zu springen. Die Wiedergabetaste jeder
+   Tabellenzeile spielt nur diese Passage. Mit `/` suchen und mit Enter
+   oder Umschalt-Enter zum nächsten oder vorherigen Treffer wechseln.
+4. Über **Bearbeiten** Text korrigieren. Enter teilt eine Zeile an der
+   Schreibmarke. Rückschritt am Zeilenanfang oder Entf am Zeilenende verbindet
+   Nachbarzeilen. **Fertig** übernimmt die Fassung, **Verwerfen** verwirft
+   den aktuellen Bearbeitungsschritt.
+5. Tabelle, Text oder JSON kopieren oder speichern. Die kopierte Tabelle lässt
+   sich mit Start, Ende und Wortlaut direkt in Word oder Writer einfügen.
+
+Die Zeitgrenzen geteilter Passagen folgen den Wortzeiten. Bei neu eingefügten
+Wörtern und Schnitten innerhalb eines Wortes werden Zeitwerte interpoliert
+und im JSON als `timeEstimated` markiert. Erkennung und Wortgrenzen sind
+maschinelle Schätzungen. Das JSON enthält auch die ursprünglichen Modellabschnitte.
+
+## Lokale Daten
+
+Reel Tool speichert das Ergebnis und übernommene Änderungen in `localStorage`.
+Wer dieselbe Datei im selben Browserprofil unter derselben Webadresse öffnet,
+erhält die gespeicherte Fassung zurück. Ein SHA-256-Fingerabdruck identifiziert
+die Datei auch nach dem Umbenennen. Videodaten werden weder hochgeladen noch
+in den lokalen Transkriptdatensatz kopiert. Das Löschen der Website-Daten im
+Browser entfernt die gespeicherten Fassungen. Über **JSON speichern** lässt
+sich vorher eine Kopie sichern.
+
+## Auf dem eigenen Rechner starten
+
+Voraussetzungen sind Python 3.8 oder neuer und ein aktueller Desktopbrowser.
+Im entpackten oder geklonten Projektordner einmal das Modell installieren,
+danach den lokalen Server starten:
+
+```sh
+python3 scripts/prepare_model.py
+python3 serve.py
+```
+
+[Reel Tool öffnen](http://127.0.0.1:8791/). Auf macOS startet auch ein
+Doppelklick auf `start.command` den vorbereiteten Server. Nach der
+Modellinstallation funktioniert dieser Betrieb ohne Internetverbindung.
+
+## Auf einem Webserver bereitstellen
+
+In einem Git-Checkout nach der Modellinstallation ausführen:
+
+```sh
+python3 scripts/build_site.py dist/reel-tool
+```
+
+Den erzeugten Ordner unter HTTPS ausliefern, zum Beispiel unter `/reel-tool/`.
+Das Werkzeug unterstützt Unterpfade. Die fertigen statischen Dateien enthalten
+die geprüften Modellgewichte. Es gibt keinen Upload- oder Inferenz-Endpunkt.
+Der Server muss JavaScript-Module als JavaScript und WASM als
+`application/wasm` ausliefern. `Cross-Origin-Opener-Policy: same-origin` und
+`Cross-Origin-Embedder-Policy: require-corp` ermöglichen bis zu vier
+WASM-Threads. Ohne Cross-Origin-Isolation verwendet das Werkzeug einen Thread.
+Die [Host-Konfiguration](deploy/reel-tool.nginx.conf) zeigt die Einstellungen
+für das Mediensprache-Portal.
+
+## Lizenz und Technik
+
+Anwendungscode © 2026 Daniel Pfurtscheller, [GPL-3.0-only](LICENSE).
+Die [Drittanbieterhinweise](demo/THIRD-PARTY-NOTICES.md) dokumentieren
+Modell, Laufzeit, Schriften, Icons und Beispielaufnahme. Die CPU-Inferenz
+verwendet Cohere Transcribe 2 Nano, den Earshot-Port und ONNX Runtime Web.
+[Modellrevision und Prüfsummen](demo/model-provenance.json).

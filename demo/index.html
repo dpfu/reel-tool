@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#292b2e">
+  <meta http-equiv="x-dns-prefetch-control" content="off">
+  <title>Reel Tool</title>
+  <link rel="icon" href="assets/ui/reel-tool-square.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" href="./" aria-label="Reel Tool – Startseite"><img src="assets/ui/reel-tool-logo-light.svg" alt="Reel Tool" width="169" height="48"></a>
+    <button id="replace" class="quiet" hidden>Video wechseln</button>
+  </header>
+  <main>
+    <input id="file" type="file" accept="video/*,audio/*,.mp4,.mov,.m4v" hidden>
+    <section id="landing" aria-labelledby="drop-title">
+      <div class="drop-card" id="dropzone">
+        <div class="drop-art"><img src="assets/ui/reel-tool-hero.svg" width="1600" height="900" alt=""></div>
+        <div class="drop-copy"><span class="drop-symbol" aria-hidden="true"></span>
+        <h1 id="drop-title">Video hier ablegen</h1>
+        <p>Dein Video bleibt auf diesem Rechner.</p>
+        <button id="browse" class="primary">Datei auswählen</button></div>
+      </div>
+      <button id="demo" class="examples">Beispiel öffnen · Englisch</button>
+      <p class="notice" role="status" id="landing-message"></p>
+    </section>
+    <section id="local-start" class="fallback" hidden aria-labelledby="local-title">
+      <h1 id="local-title">Reel Tool lokal verwenden</h1>
+      <p>Der Web-Editor benötigt HTTPS. Bis zur Freischaltung kannst du Version 0.1 auf deinem Rechner starten.</p>
+      <a class="download" href="https://git.uibk.ac.at/c608169/reel-tool/-/archive/v0.1/reel-tool-v0.1.zip">Version 0.1 herunterladen</a>
+      <p>ZIP entpacken und im Projektordner ausführen:</p>
+      <pre><code>python3 scripts/prepare_model.py
+python3 serve.py</code></pre>
+      <p>Dann <a href="http://127.0.0.1:8791/">Reel Tool lokal öffnen</a>.</p>
+    </section>
+    <div id="workspace" hidden>
+      <section class="source" aria-labelledby="filename">
+        <div class="source-heading"><h1 id="filename" tabindex="-1"></h1>
+        <p id="filemeta" class="meta"></p>
+          <button id="toggle-size" aria-label="Video vergrößern" aria-expanded="false" aria-controls="video" title="Video vergrößern"></button></div>
+        <div class="stage"><video id="video" controls playsinline preload="auto"></video></div>
+        <div class="transport">
+          <button id="toggle-play" aria-label="Video abspielen" title="Video abspielen"></button>
+          <output id="position" aria-live="off">00:00,00</output>
+          <div class="step"><button id="back" aria-label="Zwei Sekunden zurück">−2 s</button><button id="forward" aria-label="Zwei Sekunden vor">+2 s</button></div>
+          <label>Tempo <select id="speed" aria-label="Wiedergabetempo"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option></select></label>
+        </div>
+        <p class="notice" role="status" id="media-message"></p>
+      </section>
+      <section id="tool" class="panel" aria-labelledby="tool-title">
+        <div class="panel-heading"><h2 id="tool-title">Sprache erkennen</h2><button id="settings" class="quiet" hidden>Sprache erneut erkennen</button></div>
+        <form id="form">
+          <label for="language">Sprache</label>
+          <div class="form-controls">
+            <select id="language"><option value="de">Deutsch</option><option value="en">Englisch</option><option value="">Automatisch</option></select>
+            <button type="submit" class="primary" id="transcribe" aria-describedby="filename">Sprache erkennen</button>
+          </div>
+        </form>
+        <div id="run" hidden>
+          <div class="run-line"><strong id="status" role="status"></strong><button id="cancel" class="quiet">Abbrechen</button></div>
+          <progress id="progress" max="100" aria-label="Fortschritt der Spracherkennung"></progress>
+          <p id="partial"></p>
+        </div>
+        <p id="run-message" class="notice" role="status"></p>
+        <div id="result" hidden>
+          <div class="result-bar">
+            <div class="formats" role="group" aria-label="Ansicht"><button data-view="table" aria-pressed="true">Tabelle</button><button data-view="text" aria-pressed="false">Text</button><button data-view="json" aria-pressed="false">JSON</button></div>
+            <div class="edit-actions"><button id="edit" aria-pressed="false">Bearbeiten</button><button id="discard" hidden>Verwerfen</button></div>
+            <span class="meta" id="word-count"></span>
+          </div>
+          <p id="edit-hint" hidden>Enter teilt die Zeile. Rückschritt am Zeilenanfang verbindet sie mit der vorherigen.</p>
+          <div id="searchbar">
+            <input id="search" type="search" placeholder="ASR-Transkript durchsuchen" aria-label="ASR-Transkript durchsuchen" aria-keyshortcuts="/" title="Wort oder Wortfolge suchen (/)">
+            <span id="matches" role="status"></span>
+            <div id="search-nav" hidden><button id="previous" aria-label="Vorheriger Treffer">↑</button><button id="next" aria-label="Nächster Treffer">↓</button></div>
+          </div>
+          <div id="passage-tools">
+            <span id="passage-hint">Wort anklicken, um eine Passage auszuwählen.</span>
+            <div id="passage-actions" role="group" aria-label="Gewählte Passage" hidden>
+              <span id="passage-time"></span>
+              <button id="listen" aria-label="Passage anhören">Anhören</button>
+              <button id="copy-passage" title="Start, Ende und Text für Word kopieren">Passage kopieren</button>
+              <span id="passage-status" role="status"></span>
+            </div>
+          </div>
+          <div id="transcript" tabindex="0" aria-label="Inhalt des ASR-Transkripts"></div>
+          <div class="export-bar">
+            <button id="copy" class="primary">Tabelle kopieren</button><button id="save">Speichern</button>
+            <span role="status" id="copy-status"></span>
+            <span role="status" id="storage-status"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer class="app-footer"><button id="about">Info und Lizenzen</button></footer>
+  <dialog id="asr-info" aria-labelledby="asr-info-title">
+    <div class="info-body">
+      <h2 id="asr-info-title" tabindex="-1" autofocus>Sprache erkennen</h2>
+      <span id="external-link-hint" hidden>Öffnet in einem neuen Tab.</span>
+      <p>Für die <a href="https://de.wikipedia.org/wiki/Spracherkennung" target="_blank" rel="noopener noreferrer" aria-describedby="external-link-hint">automatische <span class="link-tail">Spracherkennung</span></a> (ASR, <em lang="en">Automatic Speech Recognition</em>) nutzt Reel Tool <a href="https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano" target="_blank" rel="noopener noreferrer" aria-describedby="external-link-hint"><strong>Cohere Transcribe 2 <span class="link-tail">Nano</span></strong></a>.</p>
+      <p>Das Modell erstellt ein Transkript mit Wortzeitstempeln. Ein Wortklick führt zur passenden Videostelle. Einzelne Passagen kannst du gezielt anhören.</p>
+      <p>Die Verarbeitung läuft lokal im Browser. Dein Video bleibt auf deinem Rechner.</p>
+      <p>Bei der ersten Spracherkennung lädt der Browser das rund <strong>310&nbsp;MB große Modell</strong> von derselben Adresse wie die App. Deshalb dauert der erste Start länger.</p>
+      <details class="info-more">
+        <summary>Speicherung und Lizenzen</summary>
+        <p>Reel Tool speichert das ASR-Transkript und deine Korrekturen in diesem Browserprofil. Öffne dieselbe Datei erneut, um weiterzuarbeiten. Über die Website-Daten deines Browsers kannst du die gespeicherten Fassungen entfernen.</p>
+        <p>Version 0.1 verarbeitet Clips bis zwei Minuten und 128 MiB. Die Wortzeiten sind Schätzungen.</p>
+        <p><a href="https://git.uibk.ac.at/c608169/reel-tool/-/tree/v0.1" target="_blank" rel="noopener noreferrer" aria-describedby="external-link-hint">Quellcode (GPL-3.0-only)<span class="link-tail"></span></a> · <a href="THIRD-PARTY-NOTICES.md" download>Drittanbieterhinweise</a></p>
+      </details>
+    </div>
+    <form method="dialog" class="info-actions">
+      <button value="ok" class="primary">OK</button>
+      <button value="cancel">Abbruch</button>
+    </form>
+  </dialog>
+</body>
+</html>

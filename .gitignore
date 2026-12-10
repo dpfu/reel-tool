@@ -1,0 +1,13 @@
+.DS_Store
+__pycache__/
+*.pyc
+
+# Local inputs and build output.
+/demo/assets/*.mp4
+!/demo/assets/demo.mp4
+/dist/
+
+# Reproducible from the pinned revision in demo/model-provenance.json.
+/demo/models/q4/*.onnx
+/demo/models/q4/*.onnx.data
+/demo/models/q4/.prepare-*/
