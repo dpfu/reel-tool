@@ -18,7 +18,12 @@ Reel Tool uses the following third-party work:
   files (307,818,325 bytes). All six were verified after download.
 - **ONNX Runtime Web 1.31.1**, Microsoft, MIT:
   https://github.com/microsoft/onnxruntime
+  The bundled ES modules use the .js extension for static HTTP servers.
   Runtime license: `vendor/ort/LICENSE`. See also `vendor/ort/ThirdPartyNotices.txt`.
+- **js-sha256 0.11.1**, Chen, Yi-Cyuan, MIT:
+  https://github.com/emn178/js-sha256
+  The unmodified browser script
+  hashes media on HTTP. See `vendor/js-sha256/LICENSE.txt`.
 - **FLEURS**, Google, CC BY 4.0:
   https://huggingface.co/datasets/google/fleurs
   The bundled public English benchmark audio is Earshot's `app/assets/bench.wav`.

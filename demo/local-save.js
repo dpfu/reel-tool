@@ -1,7 +1,23 @@
+async function fileHash(file) {
+  if (globalThis.crypto?.subtle) {
+    const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+  const worker = new Worker(new URL('./file-fingerprint.js', import.meta.url));
+  try {
+    return await new Promise((resolve, reject) => {
+      worker.onmessage = event => resolve(event.data);
+      worker.onerror = event => reject(new Error(event.message));
+      worker.postMessage(file);
+    });
+  } finally {
+    worker.terminate();
+  }
+}
+
 // The key identifies the exact media without retaining any audio or video.
 export async function openSlot(file) {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
-  const hash = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+  const hash = await fileHash(file);
   const key = 'reel-tool:asr:v1:' + hash;
   const previous = localStorage.getItem(key);
   const slot = { key, previous, saved: null };

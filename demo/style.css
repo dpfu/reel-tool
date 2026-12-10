@@ -48,12 +48,6 @@ button:disabled { opacity:.48; cursor:default }
 .drag .drop-card,.drag #workspace { outline:3px solid #98dae8; outline-offset:3px }
 .examples { display:block; margin:.9rem 0 0 auto; color:#e7edf1; background:var(--shell); border-color:var(--shell-line) }
 .examples:hover { background:#485058; border-color:#75818a }
-.fallback { width:min(calc(100% - 2rem),34rem); margin:clamp(2rem,10vh,6rem) auto 1rem; padding:1.6rem; border-radius:8px; background:var(--paper) }
-.fallback h1 { font-size:1.5rem; line-height:1.25 }
-.fallback p,.fallback pre { margin:.75rem 0 }
-.fallback a { color:var(--petrol) }
-.fallback .download { display:inline-block; padding:.55rem .85rem; border-radius:5px; background:var(--petrol); color:white; text-decoration:none }
-.fallback pre { font:.83rem/1.6 var(--mono); background:var(--tint); padding:.6rem; border-radius:4px }
 .app-footer { width:min(100%,1500px); margin:auto; padding:.5rem 1rem 1rem; text-align:center }
 .app-footer button { color:#c7d4da; background:transparent; border-color:transparent; font-size:.8rem }
 .app-footer button:hover { text-decoration:underline }

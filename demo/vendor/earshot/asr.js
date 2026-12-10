@@ -6,7 +6,10 @@ import { CtcTokenizer, alignmentTargets, ctcFrames, timeWords } from "./align.js
 import { GpuDecoder } from "./gpu_decoder.js";
 import { exclusive } from "./ortlock.js";
 import { CACHE_NAME, fetchCached, pickFiles, pruneStore, storeName } from "./modelstore.js";
-ort.env.wasm.wasmPaths = new URL("../ort/", import.meta.url).href;
+ort.env.wasm.wasmPaths = {
+    mjs: new URL("../ort/ort-wasm-simd-threaded.js", import.meta.url).href,
+    wasm: new URL("../ort/ort-wasm-simd-threaded.wasm", import.meta.url).href,
+};
 const DECODER_START = 13764; // "▁"
 const EOS = 3;
 const MAX_LENGTH = 512;

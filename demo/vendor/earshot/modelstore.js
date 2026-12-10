@@ -1,5 +1,7 @@
 // Model files on this device: which files a model needs here, where they are stored, and fetching them.
 // No ONNX Runtime here, so the page can ask what's stored without loading it.
+import { readModel, writeModel } from "../../model-cache.js";
+
 export const LANGUAGES = ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"];
 export const CACHE_NAME = "cohere-transcribe-web-v1";
 /** The key the voice model is stored under on this device (a new file needs a new key). */
@@ -189,6 +191,13 @@ export async function fetchCached(url, hash, onProgress) {
     catch {
         cache = null; // Cache API unavailable (e.g. insecure context)
     }
+    if (!dir && !cache) {
+        const buf = await readModel(url, hash);
+        if (buf) {
+            onProgress?.(buf.length, buf.length);
+            return { buf, source: "indexeddb" };
+        }
+    }
     const host = new URL(url, location.href).host;
     let res;
     // a failed request says only "Failed to fetch" (Chrome) or "Load failed" (Safari): say where it went
@@ -218,7 +227,9 @@ export async function fetchCached(url, hash, onProgress) {
         buf.set(p, o);
         o += p.length;
     }
-    if (!(dir && (await opfsWrite(dir, name, buf)))) {
+    if (!dir && !cache) {
+        await writeModel(url, hash, buf);
+    } else if (!(dir && (await opfsWrite(dir, name, buf)))) {
         try {
             await cache?.put(cacheKey, new Response(buf));
         }

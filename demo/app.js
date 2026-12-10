@@ -16,10 +16,7 @@ let infoSeen = false;
 try {
   infoSeen = localStorage.getItem(infoKey) === 'ok';
 } catch { /* The dialog also works when browser storage is unavailable. */ }
-const secure = window.isSecureContext;
-$('landing').hidden = !secure;
-$('local-start').hidden = secure;
-if (secure && !infoSeen) info.showModal();
+if (!infoSeen) info.showModal();
 let infoTrigger;
 $('about').onclick = () => {
   infoTrigger = $('about');
@@ -260,7 +257,7 @@ $('demo').onclick = () => example('demo.mp4', 'Fleurs.mp4', 'en');
 for (const name of ['dragenter', 'dragover']) document.addEventListener(name, e => {
   if (!e.dataTransfer.types.includes('Files')) return;
   e.preventDefault();
-  if (info.open || !secure) { e.dataTransfer.dropEffect = 'none'; return; }
+  if (info.open) { e.dataTransfer.dropEffect = 'none'; return; }
   e.dataTransfer.dropEffect = 'copy';
   document.body.classList.add('drag');
 });
@@ -269,7 +266,7 @@ document.addEventListener('drop', e => {
   document.body.classList.remove('drag');
   if (!e.dataTransfer.files.length) return;
   e.preventDefault();
-  if (info.open || !secure) return;
+  if (info.open) return;
   loadFile(e.dataTransfer.files[0]);
 });
 
