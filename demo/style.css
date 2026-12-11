@@ -235,7 +235,13 @@ tr.selected .play-cell { box-shadow:inset 3px 0 #347084 }
 .word.has-still { text-decoration:underline solid 2px var(--focus); text-underline-offset:.2em }
 .word.active.has-still { text-decoration-color:currentColor }
 .word.match.has-still { box-shadow:inset 0 -2px #bb752a }
-#transcript .with-stills .still-cell { width:var(--still-width); padding:.45rem .65rem .45rem .25rem }
+@media (min-width:601px) {
+  #transcript table.with-stills { table-layout:fixed }
+  .with-stills th:first-child { width:3rem }
+  .with-stills th:nth-child(2),.with-stills th:nth-child(3) { width:4.7rem }
+  .with-stills th.still-head { width:calc(var(--still-width) + .9rem) }
+}
+#transcript .with-stills .still-cell { padding:.45rem .65rem .45rem .25rem }
 .still { position:relative }
 .still-image,.still-image:hover,.still-image:active { display:block; width:100%; padding:0; margin:0; border:0; background:transparent; border-radius:0 }
 .still-image img { display:block; width:100%; height:auto; border:0 }

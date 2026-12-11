@@ -3,28 +3,43 @@
 const ticks = seconds => Math.round(seconds * 1e6);
 export function locateStill(rows, time, duration) {
   const at = ticks(time);
-  let match, left = 0, right = duration;
+  let before, after, inside;
   for (const row of rows) {
     for (const [offset, word] of row.words.entries()) {
-      if (ticks(word.start) <= at && at < ticks(word.end) &&
-          (!match || word.start >= match.word.start)) {
-        match = { key: 'row-' + row.first, word, index: row.first + offset, row };
-      }
-      if (ticks(word.end) <= at) left = Math.max(left, word.end);
-      if (ticks(word.start) > at) right = Math.min(right, word.start);
+      const start = ticks(word.start), end = ticks(word.end);
+      const entry = {key: 'row-' + row.first, word, index: row.first + offset, row};
+      if (start <= at && at < end && (!inside || start >= ticks(inside.word.start))) inside = entry;
+      if (end <= at && (!before || end >= ticks(before.word.end))) before = entry;
+      if (start > at && (!after || start < ticks(after.word.start))) after = entry;
     }
   }
-  return match || { key: 'gap-' + ticks(left) + '-' + ticks(right), start: left, end: right };
+  if (inside) return inside;
+  const start = before?.word.end ?? 0, end = after?.word.start ?? duration;
+  const gap = {key: 'gap-' + ticks(start) + '-' + ticks(end), start, end};
+  if (!before && !after) return gap;
+  // At equal distance prefer the upcoming word.
+  const nearest = after && (!before || ticks(end) - at <= at - ticks(start)) ? after : before;
+  return {...nearest, gap};
 }
 
-export function assignStills(rows, times, duration) {
-  const map = new Map();
+export function assignStills(rows, times, duration, wordTimes = {}) {
+  const pictures = new Map(), oldGaps = [];
   for (const time of times) {
     if (!Number.isFinite(time) || time < 0 || time > duration) continue;
-    const anchor = locateStill(rows, time, duration);
-    map.set(anchor.key, { ...anchor, time });
+    const wordTime = wordTimes?.[time];
+    const pinned = Number.isFinite(wordTime) && wordTime >= 0 && wordTime <= duration;
+    const anchor = locateStill(rows, pinned ? wordTime : time, duration);
+    const picture = {...anchor, time};
+    if (!pinned && anchor.gap) oldGaps.push(picture);
+    else pictures.set(anchor.key, picture);
   }
-  return map;
+  // Old saves could hold a separate image between two words of the same
+  // passage. Keep that image available if another one already owns the row.
+  for (const picture of oldGaps.reverse()) {
+    if (pictures.has(picture.key)) pictures.set(picture.gap.key, {...picture.gap, time:picture.time});
+    else pictures.set(picture.key, picture);
+  }
+  return pictures;
 }
 
 function waitFor(element, event) {
@@ -131,11 +146,18 @@ class FrameReader {
 const $ = id => document.getElementById(id);
 export function createStills(video, clock, change, seek) {
   let file, rows = [], duration = 0, times = [], pictures = new Map(), reader, available = false;
+  let wordTimes = {}, selection;
   let editorTime, draft, draftVersion = 0, capturing = false, displayed;
   const dialog = $('still-dialog'), range = $('still-at'), size = $('still-size');
   const message = text => { $('still-status').textContent = text; };
   const caption = a => a.word ? '„' + a.word.text + '“' : 'Sprechpause';
   const anchor = time => locateStill(rows, time, duration);
+  function selectAt(wordTime, position = wordTime) {
+    selection = {wordTime, position};
+  }
+  const selectedAt = position => video.paused && selection && Math.abs(selection.position - position) < .002
+    ? selection.wordTime : undefined;
+  video.addEventListener('play', () => { selection = undefined; });
   const decoder = () => reader ||= new FrameReader(video.currentSrc || video.src, file);
   if (video.requestVideoFrameCallback) {
     const observe = (_, frame) => { displayed = frame.mediaTime; video.requestVideoFrameCallback(observe); };
@@ -149,7 +171,10 @@ export function createStills(video, clock, change, seek) {
     refresh();
   }
   let resolvedAt, pausedTime;
-  video.addEventListener('seeking', () => { displayed = resolvedAt = pausedTime = undefined; });
+  video.addEventListener('seeking', () => {
+    displayed = resolvedAt = pausedTime = undefined;
+    if (selectedAt(video.currentTime) === undefined) selection = undefined;
+  });
   function refresh() {
     const capture = $('capture-still');
     if (!available) return;
@@ -166,36 +191,40 @@ export function createStills(video, clock, change, seek) {
       }).catch(() => { if (reader === source && resolvedAt === at) { pausedTime = at; refresh(); } });
     }
     if (video.paused && resolvedAt === at && pausedTime === undefined) capture.disabled = true;
-    const label = pictures.has(anchor(video.paused && resolvedAt === at ? pausedTime ?? at : at).key) ? 'Standbild ersetzen' : 'Standbild hinzufügen';
+    const frameTime = video.paused && resolvedAt === at ? pausedTime ?? at : at;
+    const target = anchor(selectedAt(at) ?? frameTime);
+    const label = pictures.has(target.key) ? 'Standbild ersetzen' : 'Standbild hinzufügen';
     if (capture.textContent !== label) capture.textContent = label;
   }
   for (const name of ['loadeddata','seeking','seeked','timeupdate','resize']) video.addEventListener(name, refresh);
-  function useRows(next, stored, length) {
+  function useRows(next, stored, length, anchors = wordTimes) {
     rows = next; duration = length;
-    pictures = assignStills(rows, stored, duration);
+    pictures = assignStills(rows, stored, duration, anchors);
     // Keep creation order for resolving collisions after a confirmed text edit.
     const keep = new Set(Array.from(pictures.values(), p => p.time));
     times = [...new Set(stored.filter(t => keep.has(t)))];
+    wordTimes = Object.fromEntries(times.filter(t => Number.isFinite(anchors?.[t])).map(t => [t, anchors[t]]));
   }
-  function commit(list) {
-    useRows(rows, list, duration);
+  function commit(list, anchors = wordTimes) {
+    useRows(rows, list, duration, anchors);
     change();
   }
   function clear() {
     if (dialog.open) dialog.close();
     reader?.close(); reader = null; file = null;
-    times = []; pictures.clear(); rows = []; duration = 0; displayed = resolvedAt = pausedTime = undefined; capturing = false;
+    times = []; wordTimes = {}; selection = undefined; pictures.clear(); rows = []; duration = 0; displayed = resolvedAt = pausedTime = undefined; capturing = false;
     message(''); enable(false);
   }
   $('capture-still').onclick = async () => {
     if (!available || capturing || video.seeking || !video.videoWidth) return;
     capturing = true; refresh();
-    const source = decoder(), time = position();
+    const source = decoder(), time = position(), chosen = selectedAt(time);
     try {
       const frame = await source.read(time);
       if (source !== reader || !available) return;
-      const a = anchor(frame.time), previous = pictures.get(a.key);
-      commit([...times.filter(t => t !== previous?.time), frame.time]);
+      const a = anchor(chosen ?? frame.time), previous = pictures.get(a.key);
+      commit([...times.filter(t => t !== previous?.time && t !== frame.time), frame.time],
+        {...wordTimes, [frame.time]: a.word?.start});
       message(caption(a) + ' · ' + clock(frame.time));
       const target = Array.from($('transcript').querySelectorAll('[data-still]')).find(el => Number(el.dataset.still) === frame.time);
       if (target) {
@@ -213,17 +242,24 @@ export function createStills(video, clock, change, seek) {
     } catch (e) { if (source === reader) message(e.message); }
     finally { if (source === reader) { capturing = false; refresh(); } }
   };
-  function displaySize() {
-    const f = Number(size.value) / 100;
-    $('transcript').style.setProperty('--still-width', 'calc('+(76*(1-f))+'px + '+(50*f)+'%)');
+  const panel = $('transcript');
+  function imageWidth() {
+    const min = 76, max = Math.max(min, panel.clientWidth / 2);
+    return Math.round(min + (max - min) * Number(size.value) / 100);
   }
+  function displaySize() {
+    const width = imageWidth();
+    panel.style.setProperty('--still-width', width + 'px');
+    size.setAttribute('aria-valuetext', width + ' Pixel');
+  }
+  new ResizeObserver(displaySize).observe(panel);
   try {
     const stored = localStorage.getItem('reel-tool:still-size');
     if (stored !== null && Number.isFinite(Number(stored))) size.value = stored;
   } catch {}
   displaySize();
   size.oninput = displaySize;
-  size.onchange = () => { try { localStorage.setItem('reel-tool:still-size', size.value); } catch {} };
+  size.onchange = () => { displaySize(); try { localStorage.setItem('reel-tool:still-size', size.value); } catch {} };
   function frameCell(cell, pic) {
     cell.className = 'still-cell';
     if (!pic) return;
@@ -243,27 +279,28 @@ export function createStills(video, clock, change, seek) {
     group.oncontextmenu = event => { event.preventDefault(); open(pic.time); };
     group.append(button, more); cell.append(group);
   }
-  async function preview() {
+  async function preview(time = Number(range.value)) {
     const version = ++draftVersion, source = decoder();
     draft = null;
     $('still-apply').disabled = $('still-download').disabled = true;
     try {
-      const frame = await source.read(Number(range.value));
+      const frame = await source.read(time);
       if (version !== draftVersion || source !== reader || !dialog.open) return;
       draft = frame.time;
       $('still-preview').src = frame.src;
-      const a = anchor(draft), other = pictures.get(a.key);
+      const a = draft === editorTime ? editingPicture() : anchor(draft), other = pictures.get(a.key);
       const replace = other && other.time !== editorTime;
       $('still-draft').textContent = clock(draft)+' · '+caption(a)+(replace?' · Ersetzt das Bild bei '+clock(other.time):'');
       $('still-apply').textContent = replace?'Standbild ersetzen':'Übernehmen';
       $('still-apply').disabled = $('still-download').disabled = false;
     } catch (e) { if (version === draftVersion) $('still-draft').textContent = e.message; }
   }
+  const editingPicture = () => Array.from(pictures.values()).find(p => p.time === editorTime);
   let timer;
   function open(time) {
     video.pause(); editorTime = time; range.max = duration; range.value = time;
     $('still-preview').removeAttribute('src'); $('still-draft').textContent = clock(time);
-    dialog.showModal(); preview();
+    dialog.showModal(); preview(time);
   }
   range.oninput = () => {
     draft = null; draftVersion++; $('still-apply').disabled = $('still-download').disabled = true;
@@ -273,9 +310,14 @@ export function createStills(video, clock, change, seek) {
   $('still-cancel').onclick = () => dialog.close();
   $('still-apply').onclick = () => {
     if (draft === null) return;
-    const target = pictures.get(anchor(draft).key), time = draft;
-    dialog.close(); commit([...times.filter(t => t !== editorTime && t !== target?.time), time]);
-    seek({...anchor(time), time}); message('Standbild bei '+clock(time));
+    const time = draft, a = time === editorTime ? editingPicture() : anchor(time);
+    dialog.close();
+    if (time !== editorTime) {
+      const target = pictures.get(a.key);
+      commit([...times.filter(t => t !== editorTime && t !== target?.time && t !== time), time],
+        {...wordTimes, [time]: a.word?.start});
+    }
+    seek({...a, time}); message('Standbild bei '+clock(time));
   };
   $('still-remove').onclick = () => { dialog.close(); commit(times.filter(t => t !== editorTime)); message('Standbild entfernt.'); };
   $('still-download').onclick = async () => {
@@ -288,5 +330,10 @@ export function createStills(video, clock, change, seek) {
       a.download = $('filename').textContent.replace(/\.[^.]+$/,'')+'-'+clock(time).replace(/[:,]/g,'-')+'.png'; a.click();
     } catch (e) { if (source === reader) $('still-draft').textContent = e.message; }
   };
-  return {setFile(source) { file = source; }, clear,enable,useRows,frameCell, images:() => pictures, times:() => [...times], read:time => decoder().read(time)};
+  return {
+    setFile(source) { file = source; },
+    clear, enable, useRows, frameCell, selectAt, selectedAt, imageWidth,
+    wordTimes: () => ({...wordTimes}), images: () => pictures, times: () => [...times],
+    read: time => decoder().read(time)
+  };
 }

@@ -103,7 +103,10 @@ const stills = createStills(video, clock, () => {
   stopPreview();
   video.pause();
   video.currentTime = picture.time + .000001;
-  if (picture.index !== undefined && buttons[picture.index]) selectWord(picture.index);
+  if (picture.index !== undefined && buttons[picture.index]) {
+    selectWord(picture.index);
+    stills.selectAt(picture.word.start, picture.time + .000001);
+  }
 });
 const mediaDuration = () => Number.isFinite(video.duration) ? video.duration : result.source.duration;
 export function showStillControls() {
@@ -135,7 +138,7 @@ export function showResult(data, save, wasEdited, file) {
   edited = wasEdited;
   rows = data.passages ? data.passages.map(p => ({ first: p.firstWord, start: p.start, end: p.end,
     words: data.words.slice(p.firstWord, p.firstWord + p.wordCount) })) : passages(data.words);
-  stills.useRows(rows, Array.isArray(data.stills) ? data.stills : [], mediaDuration());
+  stills.useRows(rows, Array.isArray(data.stills) ? data.stills : [], mediaDuration(), data.stillWordTimes || {});
   groups = edited ? rows.map(row => [row]) : paragraphs(rows);
   $('result').hidden = false;
   $('word-count').textContent = data.words.length + (data.words.length === 1 ? ' Wort' : ' Wörter');
@@ -160,7 +163,7 @@ function rowPlay(cell, getRow, i) {
 export function currentRecord() {
   const passages = rows.map(row => ({ start: row.start, end: row.end, text: sentence(row),
     firstWord: row.first, wordCount: row.words.length }));
-  return { ...result, passages, stills: stills.times() };
+  return { ...result, passages, stills: stills.times(), stillWordTimes: stills.wordTimes() };
 }
 
 function jsonText() { return JSON.stringify(currentRecord(), null, 2); }
@@ -181,7 +184,7 @@ function finishEdit(apply) {
       first += row.words.length;
       return passage;
     });
-    if (assignStills(projected, stills.times(), mediaDuration()).size < stills.times().length &&
+    if (assignStills(projected, stills.times(), mediaDuration(), stills.wordTimes()).size < stills.times().length &&
         !confirm('Die Änderung führt Standbilder in einer Passage zusammen. Nur das zuletzt gesetzte Bild behalten?')) return false;
   }
   editing = false;
@@ -318,6 +321,10 @@ export function updatePosition() {
   $('position').textContent = clock(time);
   if (!buttons.length) return;
   const words = result.words;
+  if (selected >= 0 && words[selected] && stills.selectedAt(time) === words[selected].start) {
+    highlight(selected);
+    return;
+  }
   let lo = 0, hi = words.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
@@ -364,6 +371,7 @@ function choose(index, focus) {
   if (!button) return;
   stopPreview();
   selectWord(index);
+  stills.selectAt(result.words[index].start);
   video.currentTime = result.words[index].start;
   highlight(index);
   if (focus) button.focus({ preventScroll: true });
@@ -404,7 +412,10 @@ function addStills(table, shown, interactive, exportedFrames, includeGaps = true
     cell.className = 'still-cell';
     if (!p) return;
     if (interactive) { stills.frameCell(cell, p); return; }
-    const img = document.createElement('img'); img.src = exportedFrames.get(p.time); img.width = 120; img.alt = clock(p.time);
+    const img = document.createElement('img');
+    img.src = exportedFrames.get(p.time);
+    img.width = stills.imageWidth();
+    img.alt = clock(p.time);
     cell.append(img);
   };
   shown.forEach((row,i) => {
@@ -441,6 +452,9 @@ async function tableOutput(shown, includeGaps = true) {
     });
   });
   addStills(table, shown, false, frames, includeGaps);
+  table.style.borderCollapse = 'collapse';
+  table.setAttribute('cellspacing', '0');
+  for (const cell of table.querySelectorAll('td, th')) cell.setAttribute('valign', 'top');
   table.setAttribute('border', '1');
   table.setAttribute('cellpadding', '5');
   return {

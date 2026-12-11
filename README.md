@@ -1,6 +1,6 @@
 # Reel Tool
 
-Version **0.2.0**. Sprache in kurzen Videos erkennen, einzelne Stellen anhören
+Version **0.2.1**. Sprache in kurzen Videos erkennen, einzelne Stellen anhören
 und ein ASR-Transkript mit Wortzeitstempeln bearbeiten. Video, Audio und
 Spracherkennung bleiben im Browser. Das Werkzeug benötigt kein Konto.
 
@@ -19,7 +19,7 @@ Spracherkennung bleiben im Browser. Das Werkzeug benötigt kein Konto.
    Schreibmarke. Rückschritt am Zeilenanfang oder Entf am Zeilenende verbindet
    Nachbarzeilen. **Fertig** übernimmt die Fassung, **Verwerfen** verwirft
    den aktuellen Bearbeitungsschritt.
-5. **Standbild hinzufügen** am Player hält den aktuellen Bildzeitpunkt fest. Rechts neben jeder Passage erscheint ein Bild. Das zugehörige Wort ist unterstrichen. In einer Sprechpause erhält das Bild eine eigene Zeile. **Bildgröße** skaliert alle Standbilder. Ein Bildklick springt zum Frame. Über das Bildmenü lassen sich Zeitpunkt ändern, PNG speichern oder das Bild entfernen.
+5. **Standbild hinzufügen** am Player hält den aktuellen Bildzeitpunkt fest. Rechts neben jeder Passage erscheint ein Bild. Das zugehörige Wort ist unterstrichen. Ein Wortklick legt das Wort für die Aufnahme an dieser Stelle fest. Zwischen zwei Wörtern wird das zeitlich nähere Wort unterstrichen. **Bildgröße** skaliert alle Standbilder und gilt auch für die kopierte und gespeicherte Tabelle. Ein Bildklick springt zum Frame. Über das Bildmenü lassen sich Zeitpunkt ändern, PNG speichern oder das Bild entfernen.
 6. Tabelle, Text oder JSON kopieren oder speichern. Die kopierte Tabelle lässt
    sich mit Start, Ende und Wortlaut direkt in Word oder Writer einfügen.
 
@@ -30,7 +30,7 @@ maschinelle Schätzungen. Das JSON enthält auch die ursprünglichen Modellabsch
 
 ## Lokale Daten
 
-Reel Tool speichert das Ergebnis, Bildzeitpunkte (Sekunden im JSON-Feld `stills`) und übernommene Änderungen in `localStorage`.
+Reel Tool speichert das Ergebnis, Bildzeitpunkte (Sekunden im JSON-Feld `stills`, zugehörige Wortanfänge in `stillWordTimes`) und übernommene Änderungen in `localStorage`.
 Wer dieselbe Datei im selben Browserprofil unter derselben Webadresse öffnet,
 erhält die gespeicherte Fassung zurück. Ein SHA-256-Fingerabdruck identifiziert
 die Datei auch nach dem Umbenennen. Standbilder entstehen beim Wiederöffnen aus der Originaldatei. Der HTML-Tabellenexport enthält die Bilder. Videodaten werden weder hochgeladen noch

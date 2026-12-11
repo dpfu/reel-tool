@@ -171,11 +171,11 @@ function onMessage(data) {
       $('progress').value = 100 * data.done / data.duration;
       break;
     case 'result': {
-      const previousStills = result ? currentRecord().stills : [];
+      const previous = result && currentRecord();
       const { segments, elapsed, duration } = data;
       const words = segments.flatMap(s => s.words || []);
       result = {
-        schema: 'reel-tool/asr/v1', stills: previousStills, source: { name: file.name, size: file.size, duration },
+        schema: 'reel-tool/asr/v1', stills: previous?.stills ?? [], stillWordTimes: previous?.stillWordTimes ?? {}, source: { name: file.name, size: file.size, duration },
         model: 'rjwittams/cohere-transcribe-2-nano-onnx-q4', mode: 'verbatim', language: $('language').value || 'auto',
         engine, elapsed, text: segments.map(s => s.text).join(' '), words, segments
       };
