@@ -37,6 +37,7 @@
           <div class="step"><button id="back" aria-label="Zwei Sekunden zurück">−2 s</button><button id="forward" aria-label="Zwei Sekunden vor">+2 s</button></div>
           <label>Tempo <select id="speed" aria-label="Wiedergabetempo"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option></select></label>
         </div>
+        <div class="still-controls"><button id="capture-still" type="button" hidden>Standbild hinzufügen</button><span id="still-status" role="status"></span></div>
         <p class="notice" role="status" id="media-message"></p>
       </section>
       <section id="tool" class="panel" aria-labelledby="tool-title">
@@ -58,6 +59,7 @@
           <div class="result-bar">
             <div class="formats" role="group" aria-label="Ansicht"><button data-view="table" aria-pressed="true">Tabelle</button><button data-view="text" aria-pressed="false">Text</button><button data-view="json" aria-pressed="false">JSON</button></div>
             <div class="edit-actions"><button id="edit" aria-pressed="false">Bearbeiten</button><button id="discard" hidden>Verwerfen</button></div>
+            <label id="still-size-label" hidden>Bildgröße <input type="range" id="still-size" min="0" max="100" value="38"></label>
             <span class="meta" id="word-count"></span>
           </div>
           <p id="edit-hint" hidden>Enter teilt die Zeile. Rückschritt am Zeilenanfang verbindet sie mit der vorherigen.</p>
@@ -88,10 +90,20 @@
   <footer class="app-footer">
     <details>
       <summary>Lizenzen</summary>
-      <a href="https://git.uibk.ac.at/c608169/reel-tool/-/tree/v0.1.2">Quellcode (GPL-3.0-only)</a> ·
+      <a href="https://git.uibk.ac.at/c608169/reel-tool/-/tree/v0.2.0">Quellcode (GPL-3.0-only)</a> ·
       <a href="THIRD-PARTY-NOTICES.md" download>Drittanbieterhinweise</a>
     </details>
   </footer>
+  <dialog id="still-dialog" aria-labelledby="still-title">
+    <h2 id="still-title">Standbild</h2>
+    <img id="still-preview" alt="Vorschau des gewählten Videobilds">
+    <label for="still-at">Zeitpunkt</label><output id="still-draft" for="still-at" aria-live="polite"></output>
+    <input id="still-at" type="range" min="0" step="0.001" value="0">
+    <div class="still-dialog-actions">
+      <button id="still-download" type="button">PNG speichern</button><button id="still-remove" type="button">Entfernen</button>
+      <button id="still-cancel" type="button" autofocus>Abbrechen</button><button id="still-apply" class="primary" type="button">Übernehmen</button>
+    </div>
+  </dialog>
   <dialog id="asr-info" aria-labelledby="asr-info-title" aria-describedby="asr-info-description">
     <div class="info-body">
       <h2 id="asr-info-title">Sprachmodell laden?</h2>

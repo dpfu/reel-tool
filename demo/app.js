@@ -1,5 +1,5 @@
 import { decodeAudio } from './vendor/earshot/decode.js';
-import { acceptOpenEdits, clock, clearResult, currentRecord, showResult, updatePosition } from './transcript.js';
+import { acceptOpenEdits, clock, clearResult, currentRecord, showResult, showStillControls, updatePosition } from './transcript.js';
 import { openSlot, saveSlot } from './local-save.js';
 import { stopPreview } from './passage.js';
 
@@ -56,6 +56,7 @@ function controls(edit = false) {
   $('run').hidden = !busy;
   $('form').hidden = busy || (!!result && !edit);
   $('result').hidden = !result || busy || edit;
+  showStillControls();
   $('settings').hidden = !result || busy;
   $('settings').textContent = edit ? 'Zurück zum ASR-Transkript' : 'Sprache erneut erkennen';
   $('tool-title').textContent = result && !edit && !busy ? 'ASR-Transkript' : 'Sprache erkennen';
@@ -73,7 +74,7 @@ async function loadFile(next) {
     $(file ? 'media-message' : 'landing-message').textContent = 'Bitte eine Video- oder Audiodatei wählen.';
     return;
   }
-  acceptOpenEdits();
+  if (!acceptOpenEdits()) return;
   if (saveFailed && !confirm('Diese Fassung ist im Browser nicht gesichert. Video trotzdem wechseln?')) return;
   const run = ++revision;
   slot = null;
@@ -117,7 +118,7 @@ async function loadFile(next) {
       result.source = { ...result.source, name: next.name };
       $('language').value = result.language === 'auto' ? '' : result.language;
       controls();
-      showResult(result, saveResult, slot.saved.edited);
+      showResult(result, saveResult, slot.saved.edited, file);
       storageStatus('Lokale Fassung geöffnet');
       slot.saved = null;
     }
@@ -170,16 +171,17 @@ function onMessage(data) {
       $('progress').value = 100 * data.done / data.duration;
       break;
     case 'result': {
+      const previousStills = result ? currentRecord().stills : [];
       const { segments, elapsed, duration } = data;
       const words = segments.flatMap(s => s.words || []);
       result = {
-        schema: 'reel-tool/asr/v1', source: { name: file.name, size: file.size, duration },
+        schema: 'reel-tool/asr/v1', stills: previousStills, source: { name: file.name, size: file.size, duration },
         model: 'rjwittams/cohere-transcribe-2-nano-onnx-q4', mode: 'verbatim', language: $('language').value || 'auto',
         engine, elapsed, text: segments.map(s => s.text).join(' '), words, segments
       };
       busy = false;
       controls();
-      showResult(result, saveResult);
+      showResult(result, saveResult, false, file);
       saveResult(currentRecord(), false);
       $('partial').textContent = '';
       document.querySelector('[data-view="table"]').focus({ preventScroll: true });
@@ -232,7 +234,7 @@ $('form').onsubmit = async event => {
 
 $('settings').onclick = () => {
   const edit = $('form').hidden;
-  if (edit) { acceptOpenEdits(); stopPreview(); }
+  if (edit) { if (!acceptOpenEdits()) return; stopPreview(); }
   controls(edit);
   if (edit) $('language').focus();
 };
@@ -243,7 +245,7 @@ $('file').onchange = () => { loadFile($('file').files[0]); $('file').value = '';
 for (const name of ['dragenter', 'dragover']) document.addEventListener(name, e => {
   if (!e.dataTransfer.types.includes('Files')) return;
   e.preventDefault();
-  if (info.open) { e.dataTransfer.dropEffect = 'none'; return; }
+  if (document.querySelector('dialog[open]')) { e.dataTransfer.dropEffect = 'none'; return; }
   e.dataTransfer.dropEffect = 'copy';
   document.body.classList.add('drag');
 });
@@ -252,7 +254,7 @@ document.addEventListener('drop', e => {
   document.body.classList.remove('drag');
   if (!e.dataTransfer.files.length) return;
   e.preventDefault();
-  if (info.open) return;
+  if (document.querySelector('dialog[open]')) return;
   loadFile(e.dataTransfer.files[0]);
 });
 
@@ -270,11 +272,10 @@ $('back').onclick = () => { if (video.readyState) video.currentTime = Math.max(0
 $('forward').onclick = () => { if (video.readyState) video.currentTime = Math.min(video.duration, video.currentTime + 2); };
 $('speed').onchange = () => { video.playbackRate = Number($('speed').value); };
 window.addEventListener('beforeunload', e => {
-  acceptOpenEdits();
-  if (saveFailed) { e.preventDefault(); e.returnValue = ''; }
+  if (!acceptOpenEdits() || saveFailed) { e.preventDefault(); e.returnValue = ''; }
 });
 document.addEventListener('keydown', e => {
-  if (e.code !== 'Space' || info.open || !file || e.target.closest('input, select, button, textarea, video, a, summary')) return;
+  if (e.code !== 'Space' || document.querySelector('dialog[open]') || !file || e.target.closest('input, select, button, textarea, video, a, summary')) return;
   e.preventDefault();
   toggleVideo();
 });

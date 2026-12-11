@@ -1,4 +1,5 @@
 import { playPassage, searchRanges, stopPreview } from './passage.js';
+import { createStills, assignStills } from './stills.js';
 import { editTable } from './editor.js';
 
 export function clock(seconds) {
@@ -83,9 +84,35 @@ let editing = false, edited = false, readDrafts;
 let copyRevision = 0;
 let onCommit;
 const video = $('video');
+const stills = createStills(video, clock, () => {
+  const table = $('transcript').querySelector('table');
+  if (table) {
+    table.querySelectorAll('.still-cell,.still-pause,.still-head').forEach(el => el.remove());
+    table.classList.remove('with-stills');
+    for (const word of buttons) {
+      if (word.classList.contains('has-still')) {
+        word.classList.remove('has-still');
+        word.title = 'Zu ' + clock(result.words[Number(word.dataset.index)].start) + ' springen';
+      }
+    }
+    addStills(table, rows, true);
+  } else render('table');
+  copyRevision++;
+  onCommit?.(currentRecord(), edited);
+}, picture => {
+  stopPreview();
+  video.pause();
+  video.currentTime = picture.time + .000001;
+  if (picture.index !== undefined && buttons[picture.index]) selectWord(picture.index);
+});
+const mediaDuration = () => Number.isFinite(video.duration) ? video.duration : result.source.duration;
+export function showStillControls() {
+  stills.enable(!!result && !$('result').hidden && view === 'table' && !editing);
+}
 
 export function clearResult() {
   stopPreview();
+  stills.clear();
   selected = -1;
   editing = edited = false;
   readDrafts = null;
@@ -100,13 +127,15 @@ export function clearResult() {
   copyRevision++;
 }
 
-export function showResult(data, save, wasEdited = false) {
+export function showResult(data, save, wasEdited, file) {
   clearResult();
   result = data;
+  stills.setFile(file);
   onCommit = save;
   edited = wasEdited;
   rows = data.passages ? data.passages.map(p => ({ first: p.firstWord, start: p.start, end: p.end,
     words: data.words.slice(p.firstWord, p.firstWord + p.wordCount) })) : passages(data.words);
+  stills.useRows(rows, Array.isArray(data.stills) ? data.stills : [], mediaDuration());
   groups = edited ? rows.map(row => [row]) : paragraphs(rows);
   $('result').hidden = false;
   $('word-count').textContent = data.words.length + (data.words.length === 1 ? ' Wort' : ' Wörter');
@@ -131,19 +160,30 @@ function rowPlay(cell, getRow, i) {
 export function currentRecord() {
   const passages = rows.map(row => ({ start: row.start, end: row.end, text: sentence(row),
     firstWord: row.first, wordCount: row.words.length }));
-  return { ...result, passages };
+  return { ...result, passages, stills: stills.times() };
 }
 
 function jsonText() { return JSON.stringify(currentRecord(), null, 2); }
 
 export function acceptOpenEdits() {
-  if (!editing) return;
-  finishEdit(true);
+  if (!editing) return true;
+  if (finishEdit(true) === false) return false;
   render('table');
+  return true;
 }
 
 function finishEdit(apply) {
   const { passages: drafts, firstWord } = readDrafts();
+  if (apply && stills.times().length > 1) {
+    let first = 0;
+    const projected = drafts.map(row => {
+      const passage = { ...row, first };
+      first += row.words.length;
+      return passage;
+    });
+    if (assignStills(projected, stills.times(), mediaDuration()).size < stills.times().length &&
+        !confirm('Die Änderung führt Standbilder in einer Passage zusammen. Nur das zuletzt gesetzte Bild behalten?')) return false;
+  }
   editing = false;
   readDrafts = null;
   if (!apply) return;
@@ -159,6 +199,7 @@ function finishEdit(apply) {
     first += words.length;
     return row;
   });
+  stills.useRows(rows, stills.times(), mediaDuration());
   groups = rows.map(row => [row]);
   const words = rows.flatMap(row => row.words);
   // Keep the original inference windows and their raw model output available.
@@ -197,6 +238,7 @@ function render(next) {
   copyRevision++;
   buttons = [];
   active = -1;
+  showStillControls();
   const root = $('transcript');
   root.replaceChildren();
   root.scrollTop = 0;
@@ -222,10 +264,10 @@ function render(next) {
     const pre = document.createElement('pre');
     pre.textContent = jsonText();
     root.append(pre);
-  } else if (!result.words.length) {
+  } else if (!result.words.length && !(view === 'table' && stills.times().length)) {
     root.textContent = edited ? 'Das ASR-Transkript ist leer.' : 'Keine Sprache erkannt.';
   } else if (view === 'table') {
-    root.append(makeTable(rows, (cell, time) => {
+    const table = makeTable(rows, (cell, time) => {
       const b = document.createElement('button');
       b.className = 'timestamp';
       b.textContent = clock(time);
@@ -237,7 +279,9 @@ function render(next) {
         video.currentTime = time;
       };
       cell.append(b);
-    }, wordNodes, (cell, row, i) => rowPlay(cell, () => row, i)));
+    }, wordNodes, (cell, row, i) => rowPlay(cell, () => row, i));
+    addStills(table, rows, true);
+    root.append(table);
   } else {
     for (const group of groups) {
       const p = document.createElement('p');
@@ -280,7 +324,7 @@ export function updatePosition() {
     if (words[mid].start <= time) lo = mid + 1;
     else hi = mid;
   }
-  highlight(lo && time <= words[lo - 1].end ? lo - 1 : -1);
+  highlight(lo && time < words[lo - 1].end ? lo - 1 : -1);
 }
 
 function selectedRow() {
@@ -347,13 +391,61 @@ function step(direction) {
   $('matches').textContent = (hit + 1) + ' / ' + hits.length;
 }
 
-function tableOutput(rows) {
-  const table = makeTable(rows, (c, t) => { c.textContent = clock(t); }, (c, row) => { c.textContent = sentence(row); });
+// Insert a frame-only pause as a separate timed row. It never becomes an ASR word.
+function addStills(table, shown, interactive, exportedFrames, includeGaps = true) {
+  const pictures = stills.images();
+  if (!pictures.size) return;
+  const body = table.tBodies[0], speech = Array.from(body.rows);
+  const gaps = includeGaps ? Array.from(pictures.values()).filter(p => !p.word).sort((a,b) => a.start-b.start) : [];
+  if (!gaps.length && !shown.some(row => pictures.has('row-' + row.first))) return;
+  table.classList.add('with-stills');
+  const th = document.createElement('th'); th.scope = 'col'; th.className = 'still-head'; th.textContent = 'Standbild'; table.tHead.rows[0].append(th);
+  const fill = (cell, p) => {
+    cell.className = 'still-cell';
+    if (!p) return;
+    if (interactive) { stills.frameCell(cell, p); return; }
+    const img = document.createElement('img'); img.src = exportedFrames.get(p.time); img.width = 120; img.alt = clock(p.time);
+    cell.append(img);
+  };
+  shown.forEach((row,i) => {
+    const p = pictures.get('row-' + row.first);
+    if (p && interactive) {
+      buttons[p.index].classList.add('has-still');
+      buttons[p.index].title += ' · Standbild bei ' + clock(p.time);
+    }
+    fill(speech[i].insertCell(),p);
+  });
+  for (const p of gaps) {
+    const tr = document.createElement('tr'); tr.className = 'still-pause';
+    if (interactive) {tr.insertCell().className = 'play-cell';}
+    for (const t of [p.start,p.end]) {
+      const cell = tr.insertCell(); cell.className = 'time'; cell.textContent = clock(t);
+    }
+    tr.insertCell().textContent = 'Sprechpause';
+    fill(tr.insertCell(),p);
+    const after = shown.findIndex(row => row.start >= p.end);
+    body.insertBefore(tr,after < 0 ? null : speech[after]);
+  }
+}
+
+async function tableOutput(shown, includeGaps = true) {
+  const pictures = stills.images();
+  const wanted = [...pictures.values()].filter(p => p.row ? shown.includes(p.row) : includeGaps);
+  const frames = new Map(await Promise.all(wanted.map(async p => [p.time,(await stills.read(p.time)).src])));
+  const table = makeTable(shown, (c, t) => { c.textContent = clock(t); }, (c, row) => {
+    const shot = pictures.get('row-'+row.first);
+    row.words.forEach((w,i) => {
+      if (i) c.append(' ');
+      if (shot?.index === row.first+i) { const u=document.createElement('u'); u.textContent=w.text; c.append(u); }
+      else c.append(w.text);
+    });
+  });
+  addStills(table, shown, false, frames, includeGaps);
   table.setAttribute('border', '1');
   table.setAttribute('cellpadding', '5');
   return {
     html: table.outerHTML,
-    plain: [headers, ...rows.map(r => [clock(r.start), clock(r.end), sentence(r).replace(/\s+/g, ' ')])].map(r => r.join('\t')).join('\n'),
+    plain: [headers, ...shown.map(r => [clock(r.start), clock(r.end), sentence(r).replace(/\s+/g, ' ')])].map(r => r.join('\t')).join('\n'),
     ext: 'html', type: 'text/html'
   };
 }
@@ -382,6 +474,10 @@ async function copy(data, label, status) {
   const revision = ++copyRevision;
   let ok = false;
   try {
+    data = await data;
+    if (revision !== copyRevision) return;
+  } catch { status.textContent = 'Standbild nicht verfügbar.'; return; }
+  try {
     if (data.html) {
       const item = {};
       for (const [type, content] of [['text/html', data.html], ['text/plain', data.plain]]) item[type] = new Blob([content], { type });
@@ -398,15 +494,18 @@ async function copy(data, label, status) {
 $('copy').onclick = () => copy(output(), views[view], $('copy-status'));
 $('copy-passage').onclick = () => {
   const row = selectedRow();
-  if (row) copy(tableOutput([row]), 'Passage', $('passage-status'));
+  if (row) copy(tableOutput([row], false), 'Passage', $('passage-status'));
 };
 $('listen').onclick = () => {
   const row = selectedRow();
   if (row) playPassage(row);
 };
 
-$('save').onclick = () => {
-  const data = output();
+$('save').onclick = async () => {
+  const revision = copyRevision;
+  let data;
+  try { data = await output(); } catch { $('copy-status').textContent = 'Standbild nicht verfügbar.'; return; }
+  if (revision !== copyRevision) return;
   const content = data.html ? '<!doctype html><html lang="de"><head><meta charset="utf-8"><title>ASR-Transkript</title></head><body>' + data.html + '</body></html>' : data.plain;
   const url = URL.createObjectURL(new Blob([content], { type: data.type + ';charset=utf-8' }));
   const a = document.createElement('a');
@@ -417,14 +516,14 @@ $('save').onclick = () => {
 };
 
 $('edit').onclick = () => {
-  if (editing) finishEdit(true);
+  if (editing) { if (finishEdit(true) === false) return; }
   else editing = true;
   render('table');
 };
 $('discard').onclick = () => { finishEdit(false); render('table'); $('edit').focus(); };
 for (const tab of document.querySelectorAll('[data-view]')) tab.onclick = () => {
   if (view === tab.dataset.view) return;
-  if (editing) finishEdit(true);
+  if (editing && finishEdit(true) === false) return;
   render(tab.dataset.view);
 };
 $('transcript').onclick = e => { if (e.target.matches('.word')) choose(Number(e.target.dataset.index), true); };
@@ -444,6 +543,7 @@ $('search').onkeydown = e => {
   }
 };
 document.addEventListener('keydown', e => {
+  if (document.querySelector('dialog[open]')) return;
   if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || $('result').hidden || $('searchbar').hidden) return;
   if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
   e.preventDefault();

@@ -1,0 +1,292 @@
+// Use half-open word intervals. Rounding to microseconds removes differences
+// such as 0.32 versus 0.32000000000000006 at chunk and frame boundaries.
+const ticks = seconds => Math.round(seconds * 1e6);
+export function locateStill(rows, time, duration) {
+  const at = ticks(time);
+  let match, left = 0, right = duration;
+  for (const row of rows) {
+    for (const [offset, word] of row.words.entries()) {
+      if (ticks(word.start) <= at && at < ticks(word.end) &&
+          (!match || word.start >= match.word.start)) {
+        match = { key: 'row-' + row.first, word, index: row.first + offset, row };
+      }
+      if (ticks(word.end) <= at) left = Math.max(left, word.end);
+      if (ticks(word.start) > at) right = Math.min(right, word.start);
+    }
+  }
+  return match || { key: 'gap-' + ticks(left) + '-' + ticks(right), start: left, end: right };
+}
+
+export function assignStills(rows, times, duration) {
+  const map = new Map();
+  for (const time of times) {
+    if (!Number.isFinite(time) || time < 0 || time > duration) continue;
+    const anchor = locateStill(rows, time, duration);
+    map.set(anchor.key, { ...anchor, time });
+  }
+  return map;
+}
+
+function waitFor(element, event) {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      for (const name of [event, 'error', 'abort']) element.removeEventListener(name, settle);
+    };
+    const settle = e => { cleanup(); e?.type === event ? resolve() : reject(new Error('Das Videobild ist nicht verfügbar.')); };
+    const timer = setTimeout(settle, 6000);
+    for (const name of [event, 'error', 'abort']) element.addEventListener(name, settle);
+  });
+}
+
+// A separate decoder lets us rebuild images from local video while the player
+// continues. Jobs share one decoder and are invalidated when the source changes.
+class FrameReader {
+  constructor(url, file) {
+    this.timeline = this.openTimeline(file);
+    this.video = document.createElement('video');
+    this.video.muted = this.video.playsInline = true;
+    this.video.preload = 'auto';
+    this.queue = waitFor(this.video, 'loadeddata');
+    this.queue.catch(() => {});
+    this.video.src = url;
+    this.cache = new Map();
+  }
+  async openTimeline(file) {
+    // Paused Firefox videos can report the seek target as the displayed PTS.
+    // Ask the container for the sample at that instant, including VFR media.
+    try {
+      const {Input, BlobSource, MP4, QTFF, WEBM, MATROSKA, EncodedPacketSink} =
+        await import('./vendor/mediabunny/mediabunny.min.mjs');
+      if (this.closed) return null;
+      this.input = new Input({source:new BlobSource(file), formats:[MP4, QTFF, WEBM, MATROSKA]});
+      const track = await this.input.getPrimaryVideoTrack();
+      return track && new EncodedPacketSink(track);
+    } catch { return null; } // Other playable formats can use native frame timing.
+  }
+  close() {
+    this.closed = true;
+    this.input?.dispose();
+    this.video.removeAttribute('src');
+    this.video.load();
+    this.cache.clear();
+  }
+  async exactTime(time) {
+    const timeline = await this.timeline;
+    const packet = timeline && await timeline.getPacket(time + .0000001, {metadataOnly:true});
+    return packet && Number.isFinite(packet.timestamp) ? Math.max(0, packet.timestamp) : null;
+  }
+  async decode(time, full) {
+    const v = this.video;
+    if (this.closed || !v.videoWidth) throw new Error('Das Video ist nicht verfügbar.');
+    // Seek a fraction into the requested instant to avoid binary rounding
+    // sending an exact PTS to the preceding video sample.
+    const exact = await this.exactTime(time);
+    const seek = Math.min((exact ?? time) + .000001, v.duration);
+    let stamp = exact ?? time;
+    if (v.currentTime !== seek || this.lastTime == null) {
+      let callback, settled;
+      const frame = new Promise(resolve => {
+        settled = resolve;
+        if (exact === null && v.requestVideoFrameCallback) callback = v.requestVideoFrameCallback((_, meta) => resolve(meta.mediaTime));
+        else resolve(null);
+      });
+      try {
+        const ready = waitFor(v, 'seeked');
+        v.currentTime = seek;
+        await ready;
+        const timer = setTimeout(() => settled(null), 120);
+        const pts = await frame;
+        clearTimeout(timer);
+        if (Number.isFinite(pts)) stamp = pts;
+        else if (exact === null && typeof VideoFrame === 'function') {
+          const image = new VideoFrame(v);
+          try { if (Number.isFinite(image.timestamp)) stamp = image.timestamp / 1e6; }
+          finally { image.close(); }
+        }
+        this.lastTime = stamp;
+      } finally { if (callback != null) v.cancelVideoFrameCallback(callback); }
+    } else stamp = this.lastTime;
+    if (this.closed) throw new Error('Video gewechselt.');
+    const scale = full ? 1 : Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(v.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(v.videoHeight * scale));
+    canvas.getContext('2d').drawImage(v, 0, 0, canvas.width, canvas.height);
+    return { time: stamp, src: canvas.toDataURL(full ? 'image/png' : 'image/jpeg', .88) };
+  }
+  read(time, full = false) {
+    if (!full && this.cache.has(time)) return this.cache.get(time);
+    const job = this.queue.then(() => this.decode(time, full));
+    this.queue = job.catch(() => {});
+    if (!full) {
+      this.cache.set(time, job);
+      if (this.cache.size > 48) this.cache.delete(this.cache.keys().next().value);
+      job.catch(() => this.cache.delete(time));
+    }
+    return job;
+  }
+}
+
+const $ = id => document.getElementById(id);
+export function createStills(video, clock, change, seek) {
+  let file, rows = [], duration = 0, times = [], pictures = new Map(), reader, available = false;
+  let editorTime, draft, draftVersion = 0, capturing = false, displayed;
+  const dialog = $('still-dialog'), range = $('still-at'), size = $('still-size');
+  const message = text => { $('still-status').textContent = text; };
+  const caption = a => a.word ? '„' + a.word.text + '“' : 'Sprechpause';
+  const anchor = time => locateStill(rows, time, duration);
+  const decoder = () => reader ||= new FrameReader(video.currentSrc || video.src, file);
+  if (video.requestVideoFrameCallback) {
+    const observe = (_, frame) => { displayed = frame.mediaTime; video.requestVideoFrameCallback(observe); };
+    video.requestVideoFrameCallback(observe);
+  }
+  const position = () => Math.min(duration, !video.paused && !video.seeking && Number.isFinite(displayed) ? displayed : video.currentTime);
+  function enable(show) {
+    available = show;
+    $('capture-still').hidden = !show || !video.videoWidth;
+    $('still-size-label').hidden = !show || !video.videoWidth;
+    refresh();
+  }
+  let resolvedAt, pausedTime;
+  video.addEventListener('seeking', () => { displayed = resolvedAt = pausedTime = undefined; });
+  function refresh() {
+    const capture = $('capture-still');
+    if (!available) return;
+    capture.hidden = $('still-size-label').hidden = !video.videoWidth;
+    capture.disabled = capturing || video.seeking || video.readyState < 2;
+    const at = position();
+    if (video.paused && video.readyState >= 2 && !video.seeking && video.videoWidth && resolvedAt !== at) {
+      resolvedAt = at; pausedTime = undefined;
+      const source = decoder();
+      source.exactTime(at).then(pts => {
+        if (reader !== source || resolvedAt !== at) return;
+        pausedTime = pts ?? at;
+        refresh();
+      }).catch(() => { if (reader === source && resolvedAt === at) { pausedTime = at; refresh(); } });
+    }
+    if (video.paused && resolvedAt === at && pausedTime === undefined) capture.disabled = true;
+    const label = pictures.has(anchor(video.paused && resolvedAt === at ? pausedTime ?? at : at).key) ? 'Standbild ersetzen' : 'Standbild hinzufügen';
+    if (capture.textContent !== label) capture.textContent = label;
+  }
+  for (const name of ['loadeddata','seeking','seeked','timeupdate','resize']) video.addEventListener(name, refresh);
+  function useRows(next, stored, length) {
+    rows = next; duration = length;
+    pictures = assignStills(rows, stored, duration);
+    // Keep creation order for resolving collisions after a confirmed text edit.
+    const keep = new Set(Array.from(pictures.values(), p => p.time));
+    times = [...new Set(stored.filter(t => keep.has(t)))];
+  }
+  function commit(list) {
+    useRows(rows, list, duration);
+    change();
+  }
+  function clear() {
+    if (dialog.open) dialog.close();
+    reader?.close(); reader = null; file = null;
+    times = []; pictures.clear(); rows = []; duration = 0; displayed = resolvedAt = pausedTime = undefined; capturing = false;
+    message(''); enable(false);
+  }
+  $('capture-still').onclick = async () => {
+    if (!available || capturing || video.seeking || !video.videoWidth) return;
+    capturing = true; refresh();
+    const source = decoder(), time = position();
+    try {
+      const frame = await source.read(time);
+      if (source !== reader || !available) return;
+      const a = anchor(frame.time), previous = pictures.get(a.key);
+      commit([...times.filter(t => t !== previous?.time), frame.time]);
+      message(caption(a) + ' · ' + clock(frame.time));
+      const target = Array.from($('transcript').querySelectorAll('[data-still]')).find(el => Number(el.dataset.still) === frame.time);
+      if (target) {
+        const panel = $('transcript'), box = target.getBoundingClientRect(), bounds = panel.getBoundingClientRect();
+        if (box.top < bounds.top + 26 || box.bottom > bounds.bottom) panel.scrollTop += box.top - bounds.top - 32;
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const from = video.getBoundingClientRect(), to = target.getBoundingClientRect();
+          const ghost = document.createElement('img'); ghost.className = 'still-flight'; ghost.src = frame.src; ghost.alt = '';
+          document.body.append(ghost);
+          const css = r => ({left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
+          const animation = ghost.animate([css(from),css(to)],{duration:320,easing:'ease-out'});
+          animation.onfinish = animation.oncancel = () => ghost.remove();
+        }
+      }
+    } catch (e) { if (source === reader) message(e.message); }
+    finally { if (source === reader) { capturing = false; refresh(); } }
+  };
+  function displaySize() {
+    const f = Number(size.value) / 100;
+    $('transcript').style.setProperty('--still-width', 'calc('+(76*(1-f))+'px + '+(50*f)+'%)');
+  }
+  try {
+    const stored = localStorage.getItem('reel-tool:still-size');
+    if (stored !== null && Number.isFinite(Number(stored))) size.value = stored;
+  } catch {}
+  displaySize();
+  size.oninput = displaySize;
+  size.onchange = () => { try { localStorage.setItem('reel-tool:still-size', size.value); } catch {} };
+  function frameCell(cell, pic) {
+    cell.className = 'still-cell';
+    if (!pic) return;
+    const group = document.createElement('div'); group.className = 'still';
+    const button = document.createElement('button'); button.className = 'still-image'; button.dataset.still = pic.time;
+    button.setAttribute('aria-label',caption(pic)+' bei '+clock(pic.time)+' im Video zeigen');
+    const img = document.createElement('img'); img.alt = '';
+    img.width = video.videoWidth || 1; img.height = video.videoHeight || 1;
+    button.append(img);
+    const source = decoder();
+    source.read(pic.time).then(frame => { if (source === reader) img.src = frame.src; })
+      .catch(() => { if (source === reader) img.alt = 'Standbild konnte nicht geladen werden'; });
+    button.onclick = () => seek(pic);
+    const more = document.createElement('button'); more.className = 'still-more'; more.textContent = '⋯';
+    more.setAttribute('aria-label','Bildmenü bei '+clock(pic.time)); more.setAttribute('aria-haspopup','dialog');
+    more.onclick = () => open(pic.time);
+    group.oncontextmenu = event => { event.preventDefault(); open(pic.time); };
+    group.append(button, more); cell.append(group);
+  }
+  async function preview() {
+    const version = ++draftVersion, source = decoder();
+    draft = null;
+    $('still-apply').disabled = $('still-download').disabled = true;
+    try {
+      const frame = await source.read(Number(range.value));
+      if (version !== draftVersion || source !== reader || !dialog.open) return;
+      draft = frame.time;
+      $('still-preview').src = frame.src;
+      const a = anchor(draft), other = pictures.get(a.key);
+      const replace = other && other.time !== editorTime;
+      $('still-draft').textContent = clock(draft)+' · '+caption(a)+(replace?' · Ersetzt das Bild bei '+clock(other.time):'');
+      $('still-apply').textContent = replace?'Standbild ersetzen':'Übernehmen';
+      $('still-apply').disabled = $('still-download').disabled = false;
+    } catch (e) { if (version === draftVersion) $('still-draft').textContent = e.message; }
+  }
+  let timer;
+  function open(time) {
+    video.pause(); editorTime = time; range.max = duration; range.value = time;
+    $('still-preview').removeAttribute('src'); $('still-draft').textContent = clock(time);
+    dialog.showModal(); preview();
+  }
+  range.oninput = () => {
+    draft = null; draftVersion++; $('still-apply').disabled = $('still-download').disabled = true;
+    clearTimeout(timer); timer = setTimeout(preview, 65);
+  };
+  dialog.addEventListener('close', () => { clearTimeout(timer); draftVersion++; draft = null; });
+  $('still-cancel').onclick = () => dialog.close();
+  $('still-apply').onclick = () => {
+    if (draft === null) return;
+    const target = pictures.get(anchor(draft).key), time = draft;
+    dialog.close(); commit([...times.filter(t => t !== editorTime && t !== target?.time), time]);
+    seek({...anchor(time), time}); message('Standbild bei '+clock(time));
+  };
+  $('still-remove').onclick = () => { dialog.close(); commit(times.filter(t => t !== editorTime)); message('Standbild entfernt.'); };
+  $('still-download').onclick = async () => {
+    const source = decoder(), time = draft;
+    if (time === null) return;
+    try {
+      const frame = await source.read(time,true);
+      if (source !== reader || !dialog.open) return;
+      const a = document.createElement('a'); a.href = frame.src;
+      a.download = $('filename').textContent.replace(/\.[^.]+$/,'')+'-'+clock(time).replace(/[:,]/g,'-')+'.png'; a.click();
+    } catch (e) { if (source === reader) $('still-draft').textContent = e.message; }
+  };
+  return {setFile(source) { file = source; }, clear,enable,useRows,frameCell, images:() => pictures, times:() => [...times], read:time => decoder().read(time)};
+}

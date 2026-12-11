@@ -225,3 +225,45 @@ tr.selected .play-cell { box-shadow:inset 3px 0 #347084 }
   .source { position:static }
   .stage video { max-height:105px }
 }
+
+.still-controls { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; padding:0 .75rem .7rem }
+.still-controls:has(button[hidden]) { display:none }
+#still-status { color:var(--steel); font-size:.78rem }
+#capture-still { background:var(--tint); color:var(--petrol); border-color:transparent }
+#still-size-label { display:inline-flex; align-items:center; gap:.45rem; color:var(--muted); font-size:.79rem }
+#still-size { width:clamp(72px,8vw,130px); accent-color:var(--petrol) }
+.word.has-still { text-decoration:underline solid 2px var(--focus); text-underline-offset:.2em }
+.word.active.has-still { text-decoration-color:currentColor }
+.word.match.has-still { box-shadow:inset 0 -2px #bb752a }
+#transcript .with-stills .still-cell { width:var(--still-width); padding:.45rem .65rem .45rem .25rem }
+.still { position:relative }
+.still-image,.still-image:hover,.still-image:active { display:block; width:100%; padding:0; margin:0; border:0; background:transparent; border-radius:0 }
+.still-image img { display:block; width:100%; height:auto; border:0 }
+.still-more { position:absolute; top:4px; right:4px; padding:1px 5px; background:#192c36df; color:white; border:0; opacity:0 }
+.still:hover .still-more,.still:focus-within .still-more { opacity:1 }
+.still-more:hover { color:var(--ink) }
+@media (hover:none) { .still-more { opacity:1 } }
+.still-pause td:nth-child(4) { font-style:italic; color:var(--muted) }
+.still-flight { position:fixed; z-index:12; pointer-events:none; object-fit:contain }
+#still-dialog { width:min(390px,calc(100% - 24px)); max-height:90dvh; border:1px solid var(--line); border-radius:8px; padding:1rem; color:var(--ink) }
+#still-dialog::backdrop { background:#15191ead }
+#still-dialog h2 { font-size:1.15rem }
+#still-preview { display:block; width:100%; height:clamp(115px,38dvh,350px); object-fit:contain; margin:.6rem 0 }
+#still-dialog label,#still-draft { font-size:.82rem }
+#still-draft { margin-left:.55rem }
+#still-at { display:block; width:100%; margin:.7rem 0; accent-color:var(--petrol) }
+.still-dialog-actions { display:flex; gap:.4rem; flex-wrap:wrap; justify-content:flex-end }
+@media(max-width:760px) {
+  .source:has(.still-controls button:not([hidden])) { grid-template-areas:"stage heading" "stage transport" "stage capture" "message message" }
+  .still-controls { grid-area:capture; padding:0; align-self:center }
+  .still-controls button { font-size:.77rem; padding:.3rem .5rem }
+}
+@media(max-width:600px) {
+  #transcript table.with-stills tbody tr { grid-template-columns:30px minmax(0,1fr) var(--still-width); grid-template-areas:"play times image" "play words image" }
+  #transcript .with-stills td:nth-child(2),#transcript .with-stills td:nth-child(3) { grid-area:times }
+  #transcript .with-stills td:nth-child(3) { align-self:start; margin-top:1.4em }
+  #transcript .with-stills td:nth-child(2) { align-self:start }
+  #transcript .with-stills td:nth-child(4) { grid-area:words; overflow-wrap:anywhere }
+  #transcript .with-stills td.still-cell { grid-area:image; width:100%; padding:0 }
+  #transcript .with-stills tr:has(.still-cell:empty) { grid-template-columns:30px minmax(0,1fr) 0 }
+}

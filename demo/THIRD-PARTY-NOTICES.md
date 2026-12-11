@@ -29,3 +29,5 @@ The user interface bundles IBM Plex Sans and IBM Plex Mono by IBM under
 the SIL Open Font License 1.1 (assets/ui/fonts/ibm-plex-OFL.txt), and icons
 from lucide-react 1.46.0 (assets/ui/icons/LICENSE). Interface styling was
 informed by https://github.com/dpfu/video-board. Reel Tool brand graphics © 2026 Daniel Pfurtscheller.
+
+- **Mediabunny 1.66.7**, Vanilagy and contributors, MPL-2.0. Reel Tool uses the unmodified browser module to read presentation timestamps from a local video. [Source distribution](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.7.tgz) and [license](vendor/mediabunny/LICENSE).
