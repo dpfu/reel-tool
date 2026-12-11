@@ -1,12 +1,14 @@
-async function fileHash(file) {
-  if (globalThis.crypto?.subtle) {
+export const transcriptPrefix = 'reel-tool:asr:v1:';
+
+export async function fileKey(file) {
+  if (globalThis.crypto?.subtle && file.size <= 16 * 1024 * 1024) {
     const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    return transcriptPrefix + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   }
   const worker = new Worker(new URL('./file-fingerprint.js', import.meta.url));
   try {
     return await new Promise((resolve, reject) => {
-      worker.onmessage = event => resolve(event.data);
+      worker.onmessage = event => resolve(transcriptPrefix + event.data);
       worker.onerror = event => reject(new Error(event.message));
       worker.postMessage(file);
     });
@@ -15,15 +17,18 @@ async function fileHash(file) {
   }
 }
 
-// The key identifies the exact media without retaining any audio or video.
-export async function openSlot(file) {
-  const hash = await fileHash(file);
-  const key = 'reel-tool:asr:v1:' + hash;
-  const previous = localStorage.getItem(key);
+// Reserve even an untranscribed reel so a stale tab cannot recreate its
+// transcript after the user deletes it or imports the same bytes again.
+export function openSlot(key, size, reserve = true) {
+  let previous = localStorage.getItem(key);
+  if (previous === null && reserve) {
+    previous = 'pending:' + Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+    localStorage.setItem(key, previous);
+  }
   const slot = { key, previous, saved: null };
-  if (previous === null) return slot;
+  if (previous === null || previous.startsWith('pending:')) return slot;
   try {
-    slot.saved = readRecord(previous, file.size);
+    slot.saved = readRecord(previous, size);
   } catch {
     // Preserve the damaged record until the user completes a fresh recognition.
     slot.invalid = true;
@@ -50,7 +55,7 @@ function readRecord(previous, size) {
 
 export function saveSlot(slot, result, edited) {
   if (!slot) throw new Error('Browserspeicher nicht verfügbar.');
-  if (localStorage.getItem(slot.key) !== slot.previous) throw new Error('Eine andere Fassung ist bereits gespeichert.');
+  if (localStorage.getItem(slot.key) !== slot.previous) throw new Error('Diese Fassung wurde in einem anderen Tab geändert oder gelöscht.');
   const next = JSON.stringify({ version: 1, edited, result });
   localStorage.setItem(slot.key, next);
   slot.previous = next;

@@ -1,6 +1,6 @@
 # Reel Tool
 
-Version **0.2.1**. Sprache in kurzen Videos erkennen, einzelne Stellen anhören
+Version **0.3.0**. Sprache in kurzen Videos erkennen, einzelne Stellen anhören
 und ein ASR-Transkript mit Wortzeitstempeln bearbeiten. Video, Audio und
 Spracherkennung bleiben im Browser. Das Werkzeug benötigt kein Konto.
 
@@ -9,7 +9,11 @@ Spracherkennung bleiben im Browser. Das Werkzeug benötigt kein Konto.
 ## Verwenden
 
 1. Video ablegen oder über **Video hinzufügen** öffnen. Die aktuelle
-   Version verarbeitet bis zu zwei Minuten und 128 MiB je Datei.
+   Spracherkennung verarbeitet bis zu zwei Minuten und 128 MiB je Datei.
+   Unter **Zuletzt geöffnet** lässt sich ein gespeichertes Reel samt Transkript
+   und Standbildern wieder öffnen. **Video wechseln** führt zurück zur Auswahl.
+   **Löschen** entfernt nach Bestätigung die Browserkopie und alle zugehörigen
+   Bearbeitungen. Die Originaldatei bleibt auf dem Rechner.
 2. Sprache auswählen und **Sprache erkennen** anklicken. Beim ersten Lauf den
    Modelldownload mit **Laden und starten** bestätigen (rund 310 MB).
 3. Ein Wort anklicken, um im Video zu springen. Die Wiedergabetaste jeder
@@ -29,6 +33,11 @@ und im JSON als `timeEstimated` markiert. Erkennung und Wortgrenzen sind
 maschinelle Schätzungen. Das JSON enthält auch die ursprünglichen Modellabschnitte.
 
 ## Lokale Daten
+
+Reel Tool speichert die Mediendatei als Blob in IndexedDB. Die Liste ist nach
+dem letzten Öffnen sortiert. Bei älteren Transkripten die Originaldatei einmal
+erneut auswählen, um auch das Video im Browser zu hinterlegen. Bei vollem
+Speicher ist die Wiedergabe der ausgewählten Originaldatei weiterhin möglich.
 
 Reel Tool speichert das Ergebnis, Bildzeitpunkte (Sekunden im JSON-Feld `stills`, zugehörige Wortanfänge in `stillWordTimes`) und übernommene Änderungen in `localStorage`.
 Wer dieselbe Datei im selben Browserprofil unter derselben Webadresse öffnet,

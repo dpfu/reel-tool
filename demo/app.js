@@ -1,7 +1,10 @@
 import { decodeAudio } from './vendor/earshot/decode.js';
 import { acceptOpenEdits, clock, clearResult, currentRecord, showResult, showStillControls, updatePosition } from './transcript.js';
-import { openSlot, saveSlot } from './local-save.js';
+import { fileKey, openSlot, saveSlot } from './local-save.js';
 import { stopPreview } from './passage.js';
+
+import { rememberReel } from './recent-reels.js';
+import { initLibrary } from './library.js';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -68,8 +71,24 @@ function limit() {
   return '';
 }
 
-async function loadFile(next) {
+let fileChoice = 0, pendingOpen = Promise.resolve();
+function openFile(next, options) {
+  pendingOpen = loadFile(next, options);
+  return pendingOpen;
+}
+
+async function loadFile(next, {cached, expected} = {}) {
   if (!next) return;
+  const choice = ++fileChoice;
+  let key;
+  if (expected) {
+    try { key = await fileKey(next); } catch { $('landing-message').textContent = 'Datei konnte nicht gelesen werden.'; return; }
+    if (choice !== fileChoice) return;
+    if (key !== expected.key) {
+      $('landing-message').textContent = 'Bitte die Originaldatei zu „' + expected.name + '“ auswählen.';
+      return;
+    }
+  }
   if (!/^(video|audio)\//.test(next.type) && !/\.(mp4|mov|m4v|webm|mkv|mp3|wav|m4a|ogg|flac|aac)$/i.test(next.name)) {
     $(file ? 'media-message' : 'landing-message').textContent = 'Bitte eine Video- oder Audiodatei wählen.';
     return;
@@ -100,17 +119,31 @@ async function loadFile(next) {
   $('media-message').textContent = '';
   $('landing-message').textContent = '';
   $('run-message').textContent = next.size > maxBytes ? limit() : '';
-  checking = next.size <= maxBytes;
+  checking = true;
+  $('library-message').textContent = '';
   $('transcribe').disabled = true;
   $('landing').hidden = true;
   $('workspace').hidden = false;
   $('replace').hidden = false;
   controls();
   $('filename').focus();
-  if (!checking) return;
   try {
-    const opened = await openSlot(next);
+    let opened;
+    if (cached) opened = cached.slot;
+    else {
+      key ??= await fileKey(next);
+      if (run !== revision) return;
+      try { opened = await rememberReel(key, next); }
+      catch (error) {
+        if (run !== revision) return;
+        $('library-message').textContent = error.name === 'QuotaExceededError'
+          ? 'Browserspeicher voll. Zum Wiederöffnen bitte die Originaldatei wählen.'
+          : 'Video konnte nicht im Browser gespeichert werden. Zum Wiederöffnen bitte die Originaldatei wählen.';
+        opened = openSlot(key, next.size, false);
+      }
+    }
     if (run !== revision) return;
+    if (!opened) throw new Error();
     slot = opened;
     if (slot.invalid) $('run-message').textContent = 'Lokale Fassung unlesbar. Eine neue Erkennung ersetzt sie.';
     if (slot.saved) {
@@ -239,8 +272,29 @@ $('settings').onclick = () => {
   if (edit) $('language').focus();
 };
 $('cancel').onclick = () => stopRun('Spracherkennung abgebrochen.');
-$('browse').onclick = $('replace').onclick = () => $('file').click();
-$('file').onchange = () => { loadFile($('file').files[0]); $('file').value = ''; };
+let expectedFile;
+function browse(entry) {
+  expectedFile = entry;
+  $('file').click();
+}
+$('browse').onclick = () => browse();
+$('file').onchange = () => {
+  openFile($('file').files[0], {expected:expectedFile});
+  expectedFile = undefined;
+  $('file').value = '';
+};
+$('file').oncancel = () => { expectedFile = undefined; };
+async function home() {
+  await pendingOpen;
+  location.assign('./');
+}
+$('replace').onclick = home;
+document.querySelector('.brand').addEventListener('click', event => {
+  if (!checking || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  home();
+});
+initLibrary(openFile, browse);
 
 for (const name of ['dragenter', 'dragover']) document.addEventListener(name, e => {
   if (!e.dataTransfer.types.includes('Files')) return;
@@ -255,7 +309,7 @@ document.addEventListener('drop', e => {
   if (!e.dataTransfer.files.length) return;
   e.preventDefault();
   if (document.querySelector('dialog[open]')) return;
-  loadFile(e.dataTransfer.files[0]);
+  openFile(e.dataTransfer.files[0]);
 });
 
 video.onloadedmetadata = () => {

@@ -20,9 +20,14 @@
     <section id="landing" aria-labelledby="drop-title">
       <div id="dropzone">
         <h1 id="drop-title">Video hier ablegen</h1>
-        <p>Dein Video wird lokal im Browser verarbeitet. Kein Upload.</p>
+        <p>Lokal im Browser verarbeitet und gespeichert. Kein Upload.</p>
         <button id="browse" type="button">Video hinzufügen</button>
       </div>
+      <section id="recent" aria-labelledby="recent-title">
+        <h2 id="recent-title">Zuletzt geöffnet</h2>
+        <p id="recent-empty">Noch keine Reels.</p>
+        <ul id="recent-list"></ul>
+      </section>
       <p class="notice" role="status" id="landing-message"></p>
     </section>
     <div id="workspace" hidden>
@@ -38,6 +43,7 @@
           <label>Tempo <select id="speed" aria-label="Wiedergabetempo"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option></select></label>
         </div>
         <div class="still-controls"><button id="capture-still" type="button" hidden>Standbild hinzufügen</button><span id="still-status" role="status"></span></div>
+        <p class="notice" role="status" id="library-message"></p>
         <p class="notice" role="status" id="media-message"></p>
       </section>
       <section id="tool" class="panel" aria-labelledby="tool-title">
@@ -90,7 +96,7 @@
   <footer class="app-footer">
     <details>
       <summary>Lizenzen</summary>
-      <a href="https://git.uibk.ac.at/c608169/reel-tool/-/tree/v0.2.1">Quellcode (GPL-3.0-only)</a> ·
+      <a href="https://git.uibk.ac.at/c608169/reel-tool/-/tree/v0.3.0">Quellcode (GPL-3.0-only)</a> ·
       <a href="THIRD-PARTY-NOTICES.md" download>Drittanbieterhinweise</a>
     </details>
   </footer>
@@ -102,6 +108,18 @@
     <div class="still-dialog-actions">
       <button id="still-download" type="button">PNG speichern</button><button id="still-remove" type="button">Entfernen</button>
       <button id="still-cancel" type="button" autofocus>Abbrechen</button><button id="still-apply" class="primary" type="button">Übernehmen</button>
+    </div>
+  </dialog>
+  <dialog id="remove-dialog" aria-labelledby="remove-title" aria-describedby="remove-name remove-text">
+    <div class="info-body">
+      <h2 id="remove-title">Reel löschen?</h2>
+      <p id="remove-name"></p>
+      <p id="remove-text">Die Videokopie, das Transkript und die Standbilder werden aus diesem Browser gelöscht. Die Originaldatei bleibt auf deinem Rechner.</p>
+      <p id="remove-error" class="notice" role="alert"></p>
+    </div>
+    <div class="info-actions">
+      <button type="button" id="remove-cancel" autofocus>Abbrechen</button>
+      <button type="button" id="remove-confirm">Löschen</button>
     </div>
   </dialog>
   <dialog id="asr-info" aria-labelledby="asr-info-title" aria-describedby="asr-info-description">
