@@ -138,7 +138,7 @@ export function showResult(data, save, wasEdited, file) {
   edited = wasEdited;
   rows = data.passages ? data.passages.map(p => ({ first: p.firstWord, start: p.start, end: p.end,
     words: data.words.slice(p.firstWord, p.firstWord + p.wordCount) })) : passages(data.words);
-  stills.useRows(rows, Array.isArray(data.stills) ? data.stills : [], mediaDuration(), data.stillWordTimes || {});
+  stills.useRows(rows, Array.isArray(data.stills) ? data.stills : [], mediaDuration(), data.stillWordTimes || {}, data.stillCrops || {});
   groups = edited ? rows.map(row => [row]) : paragraphs(rows);
   $('result').hidden = false;
   $('word-count').textContent = data.words.length + (data.words.length === 1 ? ' Wort' : ' Wörter');
@@ -163,7 +163,7 @@ function rowPlay(cell, getRow, i) {
 export function currentRecord() {
   const passages = rows.map(row => ({ start: row.start, end: row.end, text: sentence(row),
     firstWord: row.first, wordCount: row.words.length }));
-  return { ...result, passages, stills: stills.times(), stillWordTimes: stills.wordTimes() };
+  return { ...result, passages, stills: stills.times(), stillWordTimes: stills.wordTimes(), stillCrops: stills.crops() };
 }
 
 function jsonText() { return JSON.stringify(currentRecord(), null, 2); }
@@ -415,14 +415,17 @@ function addStills(table, shown, interactive, exportedFrames, includeGaps = true
     const img = document.createElement('img');
     img.src = exportedFrames.get(p.time);
     img.width = stills.imageWidth();
-    img.alt = clock(p.time);
-    cell.append(img);
+    const note = (p.crop ? 'Ausschnitt · ' : '') + clock(p.time);
+    img.alt = note;
+    const label = document.createElement('small');
+    label.textContent = note;
+    cell.append(img, document.createElement('br'), label);
   };
   shown.forEach((row,i) => {
     const p = pictures.get('row-' + row.first);
     if (p && interactive) {
       buttons[p.index].classList.add('has-still');
-      buttons[p.index].title += ' · Standbild bei ' + clock(p.time);
+      buttons[p.index].title += (p.crop ? ' · Ausschnitt bei ' : ' · Standbild bei ') + clock(p.time);
     }
     fill(speech[i].insertCell(),p);
   });
@@ -442,7 +445,7 @@ function addStills(table, shown, interactive, exportedFrames, includeGaps = true
 async function tableOutput(shown, includeGaps = true) {
   const pictures = stills.images();
   const wanted = [...pictures.values()].filter(p => p.row ? shown.includes(p.row) : includeGaps);
-  const frames = new Map(await Promise.all(wanted.map(async p => [p.time,(await stills.read(p.time)).src])));
+  const frames = new Map(await Promise.all(wanted.map(async p => [p.time,(await stills.read(p)).src])));
   const table = makeTable(shown, (c, t) => { c.textContent = clock(t); }, (c, row) => {
     const shot = pictures.get('row-'+row.first);
     row.words.forEach((w,i) => {

@@ -96,16 +96,42 @@
   <footer class="app-footer">
     <details>
       <summary>Lizenzen</summary>
-      <a href="https://git.uibk.ac.at/c608169/reel-tool/-/tree/v0.3.0">Quellcode (GPL-3.0-only)</a> ·
+      <a href="https://git.uibk.ac.at/c608169/reel-tool/-/tree/v0.3.1">Quellcode (GPL-3.0-only)</a> ·
       <a href="THIRD-PARTY-NOTICES.md" download>Drittanbieterhinweise</a>
     </details>
   </footer>
   <dialog id="still-dialog" aria-labelledby="still-title">
     <h2 id="still-title">Standbild</h2>
-    <img id="still-preview" alt="Vorschau des gewählten Videobilds">
+    <div id="still-layout">
+      <div id="still-stage">
+        <div id="crop-frame">
+          <img id="still-preview" alt="Vollständiges Standbild" draggable="false">
+          <div id="crop-selection" role="group" aria-label="Bildausschnitt" aria-describedby="crop-hint" hidden>
+            <button type="button" id="crop-move" aria-label="Ausschnitt mit Pfeiltasten verschieben"></button>
+            <button type="button" data-handle="nw" aria-label="Ecke oben links mit Pfeiltasten verschieben"></button>
+            <button type="button" data-handle="ne" aria-label="Ecke oben rechts mit Pfeiltasten verschieben"></button>
+            <button type="button" data-handle="sw" aria-label="Ecke unten links mit Pfeiltasten verschieben"></button>
+            <button type="button" data-handle="se" aria-label="Ecke unten rechts mit Pfeiltasten verschieben"></button>
+          </div>
+        </div>
+      </div>
+      <section id="crop-transcript" hidden>
+        <h3>Vorschau im Transkript</h3>
+        <div id="crop-passage"></div>
+        <div id="crop-row">
+          <span id="crop-words"></span>
+          <div>
+            <canvas id="crop-result" aria-label="Vorschau des gewählten Bildbereichs"></canvas>
+            <div class="still-caption"><span id="crop-label">Ausschnitt</span> <span id="crop-time"></span></div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <p id="crop-hint" hidden>Rahmen aufziehen, verschieben oder an den Ecken anpassen. Auch mit den Pfeiltasten.</p>
     <label for="still-at">Zeitpunkt</label><output id="still-draft" for="still-at" aria-live="polite"></output>
     <input id="still-at" type="range" min="0" step="0.001" value="0">
     <div class="still-dialog-actions">
+      <button id="crop-toggle" type="button">Zuschneiden</button>
       <button id="still-download" type="button">PNG speichern</button><button id="still-remove" type="button">Entfernen</button>
       <button id="still-cancel" type="button" autofocus>Abbrechen</button><button id="still-apply" class="primary" type="button">Übernehmen</button>
     </div>

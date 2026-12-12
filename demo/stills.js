@@ -1,3 +1,5 @@
+import {createCropEditor, normalizeCrop, cropPixels} from './crop.js';
+
 // Use half-open word intervals. Rounding to microseconds removes differences
 // such as 0.32 versus 0.32000000000000006 at chunk and frame boundaries.
 const ticks = seconds => Math.round(seconds * 1e6);
@@ -22,7 +24,7 @@ export function locateStill(rows, time, duration) {
   return {...nearest, gap};
 }
 
-export function assignStills(rows, times, duration, wordTimes = {}) {
+export function assignStills(rows, times, duration, wordTimes = {}, crops = {}) {
   const pictures = new Map(), oldGaps = [];
   for (const time of times) {
     if (!Number.isFinite(time) || time < 0 || time > duration) continue;
@@ -38,6 +40,11 @@ export function assignStills(rows, times, duration, wordTimes = {}) {
   for (const picture of oldGaps.reverse()) {
     if (pictures.has(picture.key)) pictures.set(picture.gap.key, {...picture.gap, time:picture.time});
     else pictures.set(picture.key, picture);
+  }
+  // Associate crops only after resolving passage collisions, including old pauses.
+  for (const picture of pictures.values()) {
+    const area = normalizeCrop(crops?.[picture.time]);
+    if (area) picture.crop = area;
   }
   return pictures;
 }
@@ -91,7 +98,7 @@ class FrameReader {
     const packet = timeline && await timeline.getPacket(time + .0000001, {metadataOnly:true});
     return packet && Number.isFinite(packet.timestamp) ? Math.max(0, packet.timestamp) : null;
   }
-  async decode(time, full) {
+  async decode(time, full, crop) {
     const v = this.video;
     if (this.closed || !v.videoWidth) throw new Error('Das Video ist nicht verfügbar.');
     // Seek a fraction into the requested instant to avoid binary rounding
@@ -123,21 +130,25 @@ class FrameReader {
       } finally { if (callback != null) v.cancelVideoFrameCallback(callback); }
     } else stamp = this.lastTime;
     if (this.closed) throw new Error('Video gewechselt.');
-    const scale = full ? 1 : Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight));
+    // Sample the original video before resizing. No pixels outside the crop
+    // are embedded in the transcript or its exported images.
+    const {x, y, width, height} = cropPixels(crop, v.videoWidth, v.videoHeight);
+    const scale = full ? 1 : Math.min(1, 960 / Math.max(width, height));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(v.videoWidth * scale));
-    canvas.height = Math.max(1, Math.round(v.videoHeight * scale));
-    canvas.getContext('2d').drawImage(v, 0, 0, canvas.width, canvas.height);
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    canvas.getContext('2d').drawImage(v, x, y, width, height, 0, 0, canvas.width, canvas.height);
     return { time: stamp, src: canvas.toDataURL(full ? 'image/png' : 'image/jpeg', .88) };
   }
-  read(time, full = false) {
-    if (!full && this.cache.has(time)) return this.cache.get(time);
-    const job = this.queue.then(() => this.decode(time, full));
+  read(time, crop, full = false) {
+    const key = crop ? time + ':' + JSON.stringify(crop) : time;
+    if (!full && this.cache.has(key)) return this.cache.get(key);
+    const job = this.queue.then(() => this.decode(time, full, crop));
     this.queue = job.catch(() => {});
     if (!full) {
-      this.cache.set(time, job);
+      this.cache.set(key, job);
       if (this.cache.size > 48) this.cache.delete(this.cache.keys().next().value);
-      job.catch(() => this.cache.delete(time));
+      job.catch(() => this.cache.delete(key));
     }
     return job;
   }
@@ -146,9 +157,10 @@ class FrameReader {
 const $ = id => document.getElementById(id);
 export function createStills(video, clock, change, seek) {
   let file, rows = [], duration = 0, times = [], pictures = new Map(), reader, available = false;
-  let wordTimes = {}, selection;
+  let wordTimes = {}, crops = {}, selection;
   let editorTime, draft, draftVersion = 0, capturing = false, displayed;
   const dialog = $('still-dialog'), range = $('still-at'), size = $('still-size');
+  const cropEditor = createCropEditor(dialog);
   const message = text => { $('still-status').textContent = text; };
   const caption = a => a.word ? '„' + a.word.text + '“' : 'Sprechpause';
   const anchor = time => locateStill(rows, time, duration);
@@ -197,22 +209,24 @@ export function createStills(video, clock, change, seek) {
     if (capture.textContent !== label) capture.textContent = label;
   }
   for (const name of ['loadeddata','seeking','seeked','timeupdate','resize']) video.addEventListener(name, refresh);
-  function useRows(next, stored, length, anchors = wordTimes) {
+  function useRows(next, stored, length, anchors = wordTimes, areas = crops) {
     rows = next; duration = length;
-    pictures = assignStills(rows, stored, duration, anchors);
+    pictures = assignStills(rows, stored, duration, anchors, areas);
     // Keep creation order for resolving collisions after a confirmed text edit.
     const keep = new Set(Array.from(pictures.values(), p => p.time));
     times = [...new Set(stored.filter(t => keep.has(t)))];
+    crops = {};
+    for (const {time, crop} of pictures.values()) if (crop) crops[time] = crop;
     wordTimes = Object.fromEntries(times.filter(t => Number.isFinite(anchors?.[t])).map(t => [t, anchors[t]]));
   }
-  function commit(list, anchors = wordTimes) {
-    useRows(rows, list, duration, anchors);
+  function commit(list, anchors = wordTimes, areas = crops) {
+    useRows(rows, list, duration, anchors, areas);
     change();
   }
   function clear() {
     if (dialog.open) dialog.close();
     reader?.close(); reader = null; file = null;
-    times = []; wordTimes = {}; selection = undefined; pictures.clear(); rows = []; duration = 0; displayed = resolvedAt = pausedTime = undefined; capturing = false;
+    times = []; wordTimes = {}; crops = {}; selection = undefined; pictures.clear(); rows = []; duration = 0; displayed = resolvedAt = pausedTime = undefined; capturing = false;
     message(''); enable(false);
   }
   $('capture-still').onclick = async () => {
@@ -252,7 +266,7 @@ export function createStills(video, clock, change, seek) {
     panel.style.setProperty('--still-width', width + 'px');
     size.setAttribute('aria-valuetext', width + ' Pixel');
   }
-  new ResizeObserver(displaySize).observe(panel);
+  new ResizeObserver(() => requestAnimationFrame(displaySize)).observe(panel);
   try {
     const stored = localStorage.getItem('reel-tool:still-size');
     if (stored !== null && Number.isFinite(Number(stored))) size.value = stored;
@@ -265,19 +279,43 @@ export function createStills(video, clock, change, seek) {
     if (!pic) return;
     const group = document.createElement('div'); group.className = 'still';
     const button = document.createElement('button'); button.className = 'still-image'; button.dataset.still = pic.time;
-    button.setAttribute('aria-label',caption(pic)+' bei '+clock(pic.time)+' im Video zeigen');
+    button.setAttribute('aria-label',(pic.crop ? 'Ausschnitt ' : '')+caption(pic)+' bei '+clock(pic.time)+' im Video zeigen');
     const img = document.createElement('img'); img.alt = '';
-    img.width = video.videoWidth || 1; img.height = video.videoHeight || 1;
+    const bounds = cropPixels(pic.crop, video.videoWidth || 1, video.videoHeight || 1);
+    img.width = bounds.width; img.height = bounds.height;
     button.append(img);
     const source = decoder();
-    source.read(pic.time).then(frame => { if (source === reader) img.src = frame.src; })
+    source.read(pic.time, pic.crop).then(frame => { if (source === reader) img.src = frame.src; })
       .catch(() => { if (source === reader) img.alt = 'Standbild konnte nicht geladen werden'; });
     button.onclick = () => seek(pic);
     const more = document.createElement('button'); more.className = 'still-more'; more.textContent = '⋯';
     more.setAttribute('aria-label','Bildmenü bei '+clock(pic.time)); more.setAttribute('aria-haspopup','dialog');
+    more.title = 'Standbild zuschneiden, Zeitpunkt ändern, speichern oder entfernen';
     more.onclick = () => open(pic.time);
     group.oncontextmenu = event => { event.preventDefault(); open(pic.time); };
-    group.append(button, more); cell.append(group);
+    const note = document.createElement('div'); note.className = 'still-caption';
+    if (pic.crop) {
+      const label = document.createElement('span'); label.textContent = 'Ausschnitt';
+      note.append(label, ' ');
+    }
+    const stamp = document.createElement('span'); stamp.textContent = clock(pic.time);
+    note.append(stamp);
+    group.append(button, more, note); cell.append(group);
+  }
+  function previewPassage(a, time) {
+    $('crop-time').textContent = clock(time);
+    $('crop-passage').textContent = a.row ? clock(a.row.start) + ' – ' + clock(a.row.end) : 'Sprechpause';
+    const words = $('crop-words');
+    words.replaceChildren();
+    for (const word of a.row?.words || []) {
+      if (words.childNodes.length) words.append(' ');
+      if (word !== a.word) words.append(word.text);
+      else {
+        const marker = document.createElement('u');
+        marker.textContent = word.text;
+        words.append(marker);
+      }
+    }
   }
   async function preview(time = Number(range.value)) {
     const version = ++draftVersion, source = decoder();
@@ -286,9 +324,11 @@ export function createStills(video, clock, change, seek) {
     try {
       const frame = await source.read(time);
       if (version !== draftVersion || source !== reader || !dialog.open) return;
-      draft = frame.time;
+      // Preserve the saved key and its word anchor when only the crop changes.
+      draft = time === editorTime ? editorTime : frame.time;
       $('still-preview').src = frame.src;
       const a = draft === editorTime ? editingPicture() : anchor(draft), other = pictures.get(a.key);
+      previewPassage(a, draft);
       const replace = other && other.time !== editorTime;
       $('still-draft').textContent = clock(draft)+' · '+caption(a)+(replace?' · Ersetzt das Bild bei '+clock(other.time):'');
       $('still-apply').textContent = replace?'Standbild ersetzen':'Übernehmen';
@@ -300,6 +340,7 @@ export function createStills(video, clock, change, seek) {
   function open(time) {
     video.pause(); editorTime = time; range.max = duration; range.value = time;
     $('still-preview').removeAttribute('src'); $('still-draft').textContent = clock(time);
+    cropEditor.show(crops[time]);
     dialog.showModal(); preview(time);
   }
   range.oninput = () => {
@@ -312,10 +353,14 @@ export function createStills(video, clock, change, seek) {
     if (draft === null) return;
     const time = draft, a = time === editorTime ? editingPicture() : anchor(time);
     dialog.close();
+    const area = cropEditor.value();
+    const areas = {...crops, [time]: area};
     if (time !== editorTime) {
       const target = pictures.get(a.key);
       commit([...times.filter(t => t !== editorTime && t !== target?.time && t !== time), time],
-        {...wordTimes, [time]: a.word?.start});
+        {...wordTimes, [time]: a.word?.start}, areas);
+    } else if (JSON.stringify(area) !== JSON.stringify(crops[time])) {
+      commit(times, wordTimes, areas);
     }
     seek({...a, time}); message('Standbild bei '+clock(time));
   };
@@ -324,16 +369,18 @@ export function createStills(video, clock, change, seek) {
     const source = decoder(), time = draft;
     if (time === null) return;
     try {
-      const frame = await source.read(time,true);
+      const area = cropEditor.value();
+      const frame = await source.read(time, area, true);
       if (source !== reader || !dialog.open) return;
       const a = document.createElement('a'); a.href = frame.src;
-      a.download = $('filename').textContent.replace(/\.[^.]+$/,'')+'-'+clock(time).replace(/[:,]/g,'-')+'.png'; a.click();
+      a.download = $('filename').textContent.replace(/\.[^.]+$/,'')+'-'+clock(time).replace(/[:,]/g,'-')+(area ? '-ausschnitt' : '')+'.png'; a.click();
     } catch (e) { if (source === reader) $('still-draft').textContent = e.message; }
   };
   return {
     setFile(source) { file = source; },
     clear, enable, useRows, frameCell, selectAt, selectedAt, imageWidth,
     wordTimes: () => ({...wordTimes}), images: () => pictures, times: () => [...times],
-    read: time => decoder().read(time)
+    crops: () => ({...crops}),
+    read: picture => decoder().read(picture.time, picture.crop)
   };
 }

@@ -208,7 +208,8 @@ function onMessage(data) {
       const { segments, elapsed, duration } = data;
       const words = segments.flatMap(s => s.words || []);
       result = {
-        schema: 'reel-tool/asr/v1', stills: previous?.stills ?? [], stillWordTimes: previous?.stillWordTimes ?? {}, source: { name: file.name, size: file.size, duration },
+        schema: 'reel-tool/asr/v1', stills: previous?.stills ?? [], stillWordTimes: previous?.stillWordTimes ?? {},
+        stillCrops: previous?.stillCrops ?? {}, source: { name: file.name, size: file.size, duration },
         model: 'rjwittams/cohere-transcribe-2-nano-onnx-q4', mode: 'verbatim', language: $('language').value || 'auto',
         engine, elapsed, text: segments.map(s => s.text).join(' '), words, segments
       };
