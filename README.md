@@ -4,7 +4,11 @@ Version **0.3.0**. Sprache in kurzen Videos erkennen, einzelne Stellen anhören
 und ein ASR-Transkript mit Wortzeitstempeln bearbeiten. Video, Audio und
 Spracherkennung bleiben im Browser. Das Werkzeug benötigt kein Konto.
 
-[Reel Tool im Browser öffnen](http://germanistik-mediensprache.uibk.ac.at/reel-tool/).
+[Reel Tool im Browser öffnen](https://dpfu.github.io/reel-tool/) ·
+[Im UIBK-Netz öffnen](http://germanistik-mediensprache.uibk.ac.at/reel-tool/)
+
+Die beiden Adressen haben getrennte Browserspeicher. Um an einem gespeicherten
+Reel weiterzuarbeiten, dieselbe Adresse und dasselbe Browserprofil verwenden.
 
 ## Verwenden
 
@@ -80,6 +84,17 @@ WASM-Threads. Ohne Cross-Origin-Isolation verwendet das Werkzeug einen Thread.
 Unter HTTP verwendet Reel Tool einen lokalen SHA-256-Worker für den Dateiabgleich und IndexedDB für die Modellgewichte. Browser trennen die Daten von HTTP- und HTTPS-Adressen.
 Die [Host-Konfiguration](deploy/reel-tool.nginx.conf) zeigt die Einstellungen
 für das Mediensprache-Portal.
+
+## Entwicklung und Veröffentlichung
+
+Das [UIBK-GitLab](https://git.uibk.ac.at/c608169/reel-tool) ist das Original.
+Änderungen und Tags nur dort einspielen. GitLab spiegelt die Branches und Tags
+automatisch nach [GitHub](https://github.com/dpfu/reel-tool).
+
+Nach jedem Push auf `main` testet der [Pages-Workflow](https://github.com/dpfu/reel-tool/actions/workflows/pages.yml)
+die Anwendung, lädt das festgelegte Sprachmodell, prüft die SHA-256-Prüfsummen
+und veröffentlicht die statische Website. Das UIBK-Portal wird separat
+aktualisiert und kann daher einen anderen Versionsstand zeigen.
 
 ## Lizenz und Technik
 
