@@ -55,7 +55,9 @@ function readRecord(previous, size) {
 
 export function saveSlot(slot, result, edited) {
   if (!slot) throw new Error('Browserspeicher nicht verfügbar.');
-  if (localStorage.getItem(slot.key) !== slot.previous) throw new Error('Diese Fassung wurde in einem anderen Tab geändert oder gelöscht.');
+  if (localStorage.getItem(slot.key) !== slot.previous) {
+    throw new DOMException('Transcript changed in another tab', 'SaveConflict');
+  }
   const next = JSON.stringify({ version: 1, edited, result });
   localStorage.setItem(slot.key, next);
   slot.previous = next;

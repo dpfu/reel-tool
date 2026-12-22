@@ -1,119 +1,137 @@
 # Reel Tool
 
-Version **0.3.1**. Sprache in kurzen Videos erkennen, einzelne Stellen anhören
-und ein ASR-Transkript mit Wortzeitstempeln bearbeiten. Video, Audio und
-Spracherkennung bleiben im Browser. Das Werkzeug benötigt kein Konto.
+**English** / [Deutsch](README.de.md)
 
-[Reel Tool im Browser öffnen](https://dpfu.github.io/reel-tool/) ·
-[Im UIBK-Netz öffnen](http://germanistik-mediensprache.uibk.ac.at/reel-tool/)
+**Version 0.4.0** / Transcribe short videos for research and teaching, jump to
+a spoken word and add video frames to a transcript table. Audio, video and
+speech recognition stay in your browser. No account required.
 
-Die beiden Adressen haben getrennte Browserspeicher. Um an einem gespeicherten
-Reel weiterzuarbeiten, dieselbe Adresse und dasselbe Browserprofil verwenden.
+[Open Reel Tool](https://dpfu.github.io/reel-tool/) /
+[Open on the University of Innsbruck network](http://germanistik-mediensprache.uibk.ac.at/reel-tool/)
 
-## Verwenden
+## Choose a language
 
-1. Video ablegen oder über **Video hinzufügen** öffnen. Die aktuelle
-   Spracherkennung verarbeitet bis zu zwei Minuten und 128 MiB je Datei.
-   Unter **Zuletzt geöffnet** lässt sich ein gespeichertes Reel samt Transkript
-   und Standbildern wieder öffnen. **Video wechseln** führt zurück zur Auswahl.
-   **Löschen** entfernt nach Bestätigung die Browserkopie und alle zugehörigen
-   Bearbeitungen. Die Originaldatei bleibt auf dem Rechner.
-2. Sprache auswählen und **Sprache erkennen** anklicken. Beim ersten Lauf den
-   Modelldownload mit **Laden und starten** bestätigen (rund 310 MB).
-3. Ein Wort anklicken, um im Video zu springen. Die Wiedergabetaste jeder
-   Tabellenzeile spielt nur diese Passage. Mit `/` suchen und mit Enter
-   oder Umschalt-Enter zum nächsten oder vorherigen Treffer wechseln.
-4. Über **Bearbeiten** Text korrigieren. Enter teilt eine Zeile an der
-   Schreibmarke. Rückschritt am Zeilenanfang oder Entf am Zeilenende verbindet
-   Nachbarzeilen. **Fertig** übernimmt die Fassung, **Verwerfen** verwirft
-   den aktuellen Bearbeitungsschritt.
-5. **Standbild hinzufügen** am Player hält den aktuellen Bildzeitpunkt fest. Rechts neben jeder Passage erscheint ein Bild. Das zugehörige Wort ist unterstrichen. Ein Wortklick legt das Wort für die Aufnahme an dieser Stelle fest. Zwischen zwei Wörtern wird das zeitlich nähere Wort unterstrichen. **Bildgröße** skaliert alle Standbilder und gilt auch für die kopierte und gespeicherte Tabelle. Ein Bildklick springt zum Frame. Über das Bildmenü lassen sich Zeitpunkt ändern, PNG speichern oder das Bild entfernen.
-6. Am Standbild **⋯ → Zuschneiden** wählen. Über dem ganzen Bild einen
-   Rahmen aufziehen, verschieben oder an den Ecken anpassen. Die Pfeiltasten
-   bewegen den fokussierten Rahmen oder Eckpunkt, mit Umschalt in größeren
-   Schritten. Die Vorschau zeigt die Passage mit dem gewählten Ausschnitt.
-   **Übernehmen** speichert die Auswahl. **Ganzes Bild → Übernehmen** hebt
-   den Zuschnitt wieder auf. **Abbrechen** verwirft die Änderungen.
-   Bildzeit und Wortzuordnung bleiben beim Zuschneiden erhalten.
-7. Tabelle, Text oder JSON kopieren oder speichern. Die kopierte Tabelle lässt
-   sich mit Start, Ende und Wortlaut direkt in Word oder Writer einfügen.
-   Im Transkript und in der kopierten oder gespeicherten Tabelle steht
-   unter zugeschnittenen Bildern „Ausschnitt“ mit dem Bildzeitpunkt.
-   **PNG speichern** exportiert den gewählten Bereich in Originalauflösung.
-   Der reine Text enthält keine Bildhinweise.
+Use **DE** or **EN** to switch the interface at any time, even while editing.
+For courses and workshops, share a direct link in
+[English](https://dpfu.github.io/reel-tool/?lang=en) or
+[German](https://dpfu.github.io/reel-tool/?lang=de).
+A language link applies to that visit only. It preserves your saved preference.
+Without a language link, Reel Tool uses your last manual choice, then the first
+supported language in your browser preferences, then English.
 
-Die Zeitgrenzen geteilter Passagen folgen den Wortzeiten. Bei neu eingefügten
-Wörtern und Schnitten innerhalb eines Wortes werden Zeitwerte interpoliert
-und im JSON als `timeEstimated` markiert. Erkennung und Wortgrenzen sind
-maschinelle Schätzungen. Das JSON enthält auch die ursprünglichen Modellabschnitte.
+Choose the **Spoken language** independently. The interface language controls
+table labels and decimal separators in timestamps. For example, you can export
+a German transcript with English headings. Switching languages preserves the
+wording, frame associations and JSON data.
 
-## Lokale Daten
+GitHub Pages and the university site use separate browser storage. To resume
+work on a saved reel, use the same site and browser profile.
 
-Reel Tool speichert die Mediendatei als Blob in IndexedDB. Die Liste ist nach
-dem letzten Öffnen sortiert. Bei älteren Transkripten die Originaldatei einmal
-erneut auswählen, um auch das Video im Browser zu hinterlegen. Bei vollem
-Speicher ist die Wiedergabe der ausgewählten Originaldatei weiterhin möglich.
+## Work with a video
 
-Reel Tool speichert das Ergebnis, Bildzeitpunkte (Sekunden im JSON-Feld `stills`, zugehörige Wortanfänge in `stillWordTimes`) und übernommene Änderungen in `localStorage`.
-Wer dieselbe Datei im selben Browserprofil unter derselben Webadresse öffnet,
-erhält die gespeicherte Fassung zurück. Ein SHA-256-Fingerabdruck identifiziert
-die Datei auch nach dem Umbenennen. Das optionale JSON-Feld `stillCrops` enthält je zugeschnittenem Bildzeitpunkt
-die vier Bildgrenzen (`left`, `top`, `right`, `bottom`) als Anteile von 0 bis 1,
-gemessen von links oben. Ohne Eintrag erscheint das ganze Bild.
-Standbilder entstehen beim Wiederöffnen aus der Originaldatei. Der HTML-Tabellenexport enthält die Bilder. Videodaten werden weder hochgeladen noch
-in den lokalen Transkriptdatensatz kopiert. Das Löschen der Website-Daten im
-Browser entfernt die gespeicherten Fassungen. Über **JSON speichern** lässt
-sich vorher eine Kopie sichern.
+1. Drag a file onto the page or choose **Open video**. Transcription supports
+   clips up to two minutes and 128 MiB. **Recently opened** restores the video,
+   transcript and frames. **Change video** returns to the start screen.
+   **Delete** asks for confirmation before removing the browser copy and edits.
+   Your original file stays on your device.
+2. Select **Spoken language** (Auto-detect, German or English) and choose
+   **Transcribe**. The first run asks you to **Download and start** the speech
+   model (about 310 MB).
+3. Click a word to jump to it. Each row has a play button for that passage.
+   Press `/` to search. Enter jumps to the next match and Shift+Enter to the
+   previous one.
+4. Choose **Edit** to correct the transcript. Enter splits a row at the cursor.
+   Backspace at the start of a row or Delete at the end merges adjacent rows.
+   **Done** applies your changes and **Discard** cancels the current edit.
+5. Use **Capture frame** to attach the current frame to a passage. The table
+   shows one frame per passage and underlines the corresponding word. Click a
+   word first to pin the frame to it. Between words, the nearer word is used.
+   **Frame size** also sets the width in copied and saved tables. Click a frame
+   to return to its timestamp. Its menu lets you adjust the time, save a PNG
+   or remove the frame.
+6. Choose **⋯ → Crop** on a frame. Draw a rectangle on the full frame, move it
+   or adjust the corners. The arrow keys move the focused rectangle or corner.
+   Hold Shift for larger steps. Check the transcript preview and choose **Apply**.
+   **Full frame → Apply** undoes a crop. **Cancel** discards your changes.
+   Cropping preserves the timestamp and word association.
+7. Copy or save the table, plain text or JSON. Paste the table into Word or
+   Writer to include start and end times, wording and frames. Cropped frames
+   carry a **Cropped** label and timestamp in the app and in the table export.
+   **Save PNG** exports the selected area at source resolution. Plain text
+   omits frame annotations.
 
-## Auf dem eigenen Rechner starten
+Check the transcript against the recording. Speech recognition and word
+boundaries are estimates. Splits follow word timestamps. For inserted words
+and splits within a word, Reel Tool interpolates times and marks them
+`timeEstimated` in JSON. JSON also includes the original model segments.
 
-Voraussetzungen sind Python 3.8 oder neuer und ein aktueller Desktopbrowser.
-Im entpackten oder geklonten Projektordner einmal das Modell installieren,
-danach den lokalen Server starten:
+## Local data
+
+Reel Tool stores the media file as a blob in IndexedDB and sorts recent files by
+the last time they were opened. For older transcripts, select the original file
+once to save the video. If storage is full, you can still play the original file.
+
+The transcript, frame times (`stills`, in seconds), associated word starts
+(`stillWordTimes`) and applied edits are stored in localStorage. A SHA-256
+fingerprint identifies a file even if you rename it. The optional `stillCrops`
+field maps frame times to four boundaries (`left`, `top`, `right`, `bottom`),
+each a fraction from 0 to 1 measured from the top left. Missing entries use
+the entire frame.
+
+Reopening a reel reconstructs its frames from the video. HTML tables embed the
+images. Video data stays on your device and is separate from the transcript
+record. Clearing site data removes local copies. Keep your original file and
+use **Save JSON** to back up transcript data first.
+
+## Run locally
+
+Use Python 3.8 or later and a current desktop browser. In the project folder,
+install the model once and start the local server.
 
 ```sh
 python3 scripts/prepare_model.py
 python3 serve.py
 ```
 
-[Reel Tool öffnen](http://127.0.0.1:8791/). Auf macOS startet auch ein
-Doppelklick auf `start.command` den vorbereiteten Server. Nach der
-Modellinstallation funktioniert dieser Betrieb ohne Internetverbindung.
+[Open the local app](http://127.0.0.1:8791/). On macOS, you can also double-click
+`start.command` to start the prepared server. Once the model is installed,
+the local app works offline.
 
-## Auf einem Webserver bereitstellen
+## Host the static site
 
-In einem Git-Checkout nach der Modellinstallation ausführen:
+After installing the model, build from a Git checkout.
 
 ```sh
 python3 scripts/build_site.py dist/reel-tool
 ```
 
-Den erzeugten Ordner über HTTP oder HTTPS ausliefern, zum Beispiel unter `/reel-tool/`.
-Das Werkzeug unterstützt Unterpfade. Die fertigen statischen Dateien enthalten
-die geprüften Modellgewichte. Es gibt keinen Upload- oder Inferenz-Endpunkt.
-Der Server muss JavaScript-Module als JavaScript und WASM als
-`application/wasm` ausliefern. `Cross-Origin-Opener-Policy: same-origin` und
-`Cross-Origin-Embedder-Policy: require-corp` ermöglichen bis zu vier
-WASM-Threads. Ohne Cross-Origin-Isolation verwendet das Werkzeug einen Thread.
-Unter HTTP verwendet Reel Tool einen lokalen SHA-256-Worker für den Dateiabgleich und IndexedDB für die Modellgewichte. Browser trennen die Daten von HTTP- und HTTPS-Adressen.
-Die [Host-Konfiguration](deploy/reel-tool.nginx.conf) zeigt die Einstellungen
-für das Mediensprache-Portal.
+Serve the output directory over HTTP or HTTPS, including under a path such as
+`/reel-tool/`. The build includes verified model weights. There is no upload or
+inference endpoint. Serve JavaScript modules as JavaScript and WASM as
+`application/wasm`. The headers `Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp` enable up to four WASM threads.
+Without cross-origin isolation the app uses one thread. Over HTTP a local
+SHA-256 worker identifies files and IndexedDB caches model weights. Browsers
+separate HTTP and HTTPS storage. See the [university host configuration](deploy/reel-tool.nginx.conf).
 
-## Entwicklung und Veröffentlichung
+## Development and publishing
 
-Das [UIBK-GitLab](https://git.uibk.ac.at/c608169/reel-tool) ist das Original.
-Änderungen und Tags nur dort einspielen. GitLab spiegelt die Branches und Tags
-automatisch nach [GitHub](https://github.com/dpfu/reel-tool).
+[UIBK GitLab](https://git.uibk.ac.at/c608169/reel-tool) is the upstream
+repository. Push changes and tags there. GitLab mirrors branches and tags to
+[GitHub](https://github.com/dpfu/reel-tool).
 
-Nach jedem Push auf `main` testet der [Pages-Workflow](https://github.com/dpfu/reel-tool/actions/workflows/pages.yml)
-die Anwendung, lädt das festgelegte Sprachmodell, prüft die SHA-256-Prüfsummen
-und veröffentlicht die statische Website. Das UIBK-Portal wird separat
-aktualisiert und kann daher einen anderen Versionsstand zeigen.
+Each push to `main` triggers the [Pages workflow](https://github.com/dpfu/reel-tool/actions/workflows/pages.yml).
+It runs tests, downloads the pinned model, verifies SHA-256 checksums and
+publishes the static site. The university portal is updated separately and may
+run a different version.
 
-## Lizenz und Technik
+The [English](demo/locales/en.js) and [German](demo/locales/de.js) catalogs
+share keys and placeholders. Run `node --test tests/*.test.mjs` to check the
+catalogs, language selection and data handling.
 
-Anwendungscode © 2026 Daniel Pfurtscheller, [GPL-3.0-only](LICENSE).
-Die [Drittanbieterhinweise](demo/THIRD-PARTY-NOTICES.md) dokumentieren
-Modell, Laufzeit, Schriften und Icons. Die CPU-Inferenz
-verwendet Cohere Transcribe 2 Nano, den Earshot-Port und ONNX Runtime Web.
-[Modellrevision und Prüfsummen](demo/model-provenance.json).
+## License and technology
+
+Application code © 2026 Daniel Pfurtscheller, [GPL-3.0-only](LICENSE).
+See [third-party notices](demo/THIRD-PARTY-NOTICES.md) for the model, runtime,
+fonts and icons. CPU inference uses Cohere Transcribe 2 Nano, the Earshot port
+and ONNX Runtime Web. [Model revision and checksums](demo/model-provenance.json).

@@ -1,3 +1,4 @@
+import { bind, t } from './i18n.js';
 import { stopPreview } from './passage.js';
 
 const textOf = words => words.map(word => word.text).join(' ');
@@ -115,13 +116,13 @@ export function editTable({ rows, duration, root, makeTable, addPlay, clock, ini
   function redraw(i, caret) {
     stopPreview();
     const scroll = root.scrollTop;
-    const table = makeTable(drafts, (cell, time) => { cell.textContent = clock(time); }, (cell, row, n) => {
+    const table = makeTable(drafts, (cell, time) => { bind(cell, () => clock(time)); }, (cell, row, n) => {
       const field = document.createElement('textarea');
       field.className = 'row-editor';
       field.rows = 2;
-      field.setAttribute('aria-label', 'Passage ' + (n + 1) + ' bearbeiten');
+      bind(field, () => t('editRow', { number: n + 1 }), 'aria-label');
       field.value = row.text;
-      bind(field, n);
+      bindEditor(field, n);
       cell.append(field);
     }, (cell, row, n) => {
       addPlay(cell, () => drafts[n], n);
@@ -171,7 +172,7 @@ export function editTable({ rows, duration, root, makeTable, addPlay, clock, ini
     redraw(entry.i, entry.caret);
   }
 
-  function bind(field, i) {
+  function bindEditor(field, i) {
     field.onfocus = () => { focused = i; };
     field.onkeydown = event => {
       if (event.isComposing || event.keyCode === 229) return;
@@ -220,8 +221,8 @@ export function editTable({ rows, duration, root, makeTable, addPlay, clock, ini
         replace(i, 1, [row]);
         const tr = field.closest('tr');
         const times = tr.querySelectorAll('.time');
-        times[0].textContent = clock(row.start);
-        times[1].textContent = clock(row.end);
+        bind(times[0], () => clock(row.start));
+        bind(times[1], () => clock(row.end));
         tr.querySelector('.row-play').disabled = row.end <= row.start;
       }
     };

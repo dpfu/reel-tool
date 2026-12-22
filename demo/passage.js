@@ -1,3 +1,4 @@
+import { bind, label, t } from './i18n.js';
 const video = document.getElementById('video');
 const listen = document.getElementById('listen');
 let preview;
@@ -5,13 +6,12 @@ let timer;
 
 export function stopPreview(pause = true) {
   if (!preview) return;
-  const { button, label } = preview;
+  const { button } = preview;
   preview = null;
   clearTimeout(timer);
-  if (button === listen) listen.textContent = 'Anhören';
+  if (button === listen) bind(listen, 'listen');
   button.setAttribute('aria-pressed', 'false');
-  button.setAttribute('aria-label', label);
-  button.title = label;
+  label(button, button === listen ? 'listenTip' : () => t('playRow', { number: button.dataset.row }));
   if (pause) video.pause();
 }
 
@@ -34,12 +34,11 @@ export async function playPassage(row, button = listen) {
   if (preview?.button === button) { stopPreview(); return; }
   stopPreview(false);
   if (row.end <= row.start) return;
-  const run = { start: row.start, end: row.end, button, label: button.getAttribute('aria-label') };
+  const run = { start: row.start, end: row.end, button };
   preview = run;
-  if (button === listen) listen.textContent = 'Stoppen';
+  if (button === listen) bind(listen, 'stop');
   button.setAttribute('aria-pressed', 'true');
-  button.setAttribute('aria-label', 'Passagenwiedergabe stoppen');
-  button.title = 'Passagenwiedergabe stoppen';
+  label(button, 'stopTip');
   video.currentTime = row.start;
   try {
     await video.play();
@@ -47,7 +46,7 @@ export async function playPassage(row, button = listen) {
   } catch {
     if (preview !== run) return;
     stopPreview();
-    document.getElementById('media-message').textContent = 'Wiedergabe fehlgeschlagen.';
+    bind(document.getElementById('media-message'), 'playFailed');
   }
 }
 

@@ -1,11 +1,13 @@
+import { bind, clock, fileSize, initLanguage, label, t } from './i18n.js';
 import { decodeAudio } from './vendor/earshot/decode.js';
-import { acceptOpenEdits, clock, clearResult, currentRecord, showResult, showStillControls, updatePosition } from './transcript.js';
+import { acceptOpenEdits, clearResult, currentRecord, showResult, showStillControls, updatePosition } from './transcript.js';
 import { fileKey, openSlot, saveSlot } from './local-save.js';
 import { stopPreview } from './passage.js';
 
 import { rememberReel } from './recent-reels.js';
 import { initLibrary } from './library.js';
 
+initLanguage();
 const $ = id => document.getElementById(id);
 const video = $('video');
 const source = document.querySelector('.source');
@@ -31,7 +33,7 @@ info.addEventListener('close', () => {
 });
 
 function storageStatus(text, error = false) {
-  $('storage-status').textContent = text;
+  bind($('storage-status'), text);
   $('storage-status').classList.toggle('error', error);
 }
 
@@ -40,11 +42,11 @@ function saveResult(data, edited) {
   try {
     saveSlot(slot, data, edited);
     saveFailed = false;
-    storageStatus('Lokal gesichert');
+    storageStatus('saved');
   } catch (error) {
     saveFailed = true;
-    storageStatus((error.name === 'QuotaExceededError' ? 'Browserspeicher voll.' :
-      error.name === 'Error' ? error.message : 'Lokales Sichern fehlgeschlagen.') + ' Bitte JSON speichern.', true);
+    storageStatus(error.name === 'QuotaExceededError' ? 'quota' :
+      error.name === 'SaveConflict' ? 'conflict' : 'saveFailed', true);
   }
 }
 
@@ -61,13 +63,13 @@ function controls(edit = false) {
   $('result').hidden = !result || busy || edit;
   showStillControls();
   $('settings').hidden = !result || busy;
-  $('settings').textContent = edit ? 'Zurück zum ASR-Transkript' : 'Sprache erneut erkennen';
-  $('tool-title').textContent = result && !edit && !busy ? 'ASR-Transkript' : 'Sprache erkennen';
+  bind($('settings'), edit ? 'backTranscript' : 'again');
+  bind($('tool-title'), result && !edit && !busy ? 'transcript' : 'transcribe');
 }
 
 function limit() {
-  if (file?.size > maxBytes) return 'Spracherkennung bis 128 MiB. Bitte einen kleineren Clip wählen.';
-  if (Number.isFinite(video.duration) && video.duration > 120) return 'Spracherkennung bis zwei Minuten. Bitte einen kürzeren Clip wählen.';
+  if (file?.size > maxBytes) return 'tooLarge';
+  if (Number.isFinite(video.duration) && video.duration > 120) return 'tooLong';
   return '';
 }
 
@@ -82,19 +84,19 @@ async function loadFile(next, {cached, expected} = {}) {
   const choice = ++fileChoice;
   let key;
   if (expected) {
-    try { key = await fileKey(next); } catch { $('landing-message').textContent = 'Datei konnte nicht gelesen werden.'; return; }
+    try { key = await fileKey(next); } catch { bind($('landing-message'), 'readFailed'); return; }
     if (choice !== fileChoice) return;
     if (key !== expected.key) {
-      $('landing-message').textContent = 'Bitte die Originaldatei zu „' + expected.name + '“ auswählen.';
+      bind($('landing-message'), () => t('original', { name: expected.name }));
       return;
     }
   }
   if (!/^(video|audio)\//.test(next.type) && !/\.(mp4|mov|m4v|webm|mkv|mp3|wav|m4a|ogg|flac|aac)$/i.test(next.name)) {
-    $(file ? 'media-message' : 'landing-message').textContent = 'Bitte eine Video- oder Audiodatei wählen.';
+    bind($(file ? 'media-message' : 'landing-message'), 'chooseMedia');
     return;
   }
   if (!acceptOpenEdits()) return;
-  if (saveFailed && !confirm('Diese Fassung ist im Browser nicht gesichert. Video trotzdem wechseln?')) return;
+  if (saveFailed && !confirm(t('unsaved'))) return;
   const run = ++revision;
   slot = null;
   saveFailed = false;
@@ -110,17 +112,17 @@ async function loadFile(next, {cached, expected} = {}) {
   url = URL.createObjectURL(next);
   video.src = url;
   if (old) URL.revokeObjectURL(old);
-  $('position').textContent = clock(0);
-  $('language').value = 'de';
+  bind($('position'), () => clock(video.currentTime));
+  $('language').value = '';
   $('speed').value = '1';
   $('filename').textContent = next.name;
   $('filename').title = next.name;
-  $('filemeta').textContent = fileSize();
-  $('media-message').textContent = '';
-  $('landing-message').textContent = '';
-  $('run-message').textContent = next.size > maxBytes ? limit() : '';
+  bind($('filemeta'), () => fileSize(file.size));
+  bind($('media-message'), '');
+  bind($('landing-message'), '');
+  bind($('run-message'), next.size > maxBytes ? limit() : '');
   checking = true;
-  $('library-message').textContent = '';
+  bind($('library-message'), '');
   $('transcribe').disabled = true;
   $('landing').hidden = true;
   $('workspace').hidden = false;
@@ -136,27 +138,27 @@ async function loadFile(next, {cached, expected} = {}) {
       try { opened = await rememberReel(key, next); }
       catch (error) {
         if (run !== revision) return;
-        $('library-message').textContent = error.name === 'QuotaExceededError'
-          ? 'Browserspeicher voll. Zum Wiederöffnen bitte die Originaldatei wählen.'
-          : 'Video konnte nicht im Browser gespeichert werden. Zum Wiederöffnen bitte die Originaldatei wählen.';
+        bind($('library-message'), error.name === 'QuotaExceededError'
+          ? 'quotaVideo'
+          : 'saveVideo');
         opened = openSlot(key, next.size, false);
       }
     }
     if (run !== revision) return;
     if (!opened) throw new Error();
     slot = opened;
-    if (slot.invalid) $('run-message').textContent = 'Lokale Fassung unlesbar. Eine neue Erkennung ersetzt sie.';
+    if (slot.invalid) bind($('run-message'), 'invalid');
     if (slot.saved) {
       result = slot.saved.result;
       result.source = { ...result.source, name: next.name };
       $('language').value = result.language === 'auto' ? '' : result.language;
       controls();
       showResult(result, saveResult, slot.saved.edited, file);
-      storageStatus('Lokale Fassung geöffnet');
+      storageStatus('opened');
       slot.saved = null;
     }
   } catch {
-    if (run === revision) $('run-message').textContent = 'Lokale Fassung nicht verfügbar. Ein neues Ergebnis lässt sich als Datei sichern.';
+    if (run === revision) bind($('run-message'), 'unavailable');
   } finally {
     if (run === revision) {
       checking = false;
@@ -170,31 +172,27 @@ async function loadFile(next, {cached, expected} = {}) {
   }
 }
 
-function fileSize() {
-  return (file.size / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' MB';
-}
-
 function stopRun(message) {
   revision++;
   endWorker();
   busy = false;
   $('partial').textContent = '';
   controls();
-  $('run-message').textContent = message;
+  bind($('run-message'), message);
   (result ? $('settings') : $('transcribe')).focus();
 }
 
 function onMessage(data) {
   switch (data.type) {
     case 'loading':
-      $('status').textContent = 'Modell wird geladen …';
+      bind($('status'), 'loading');
       break;
     case 'progress':
       if (data.total > 0) $('progress').value = 100 * data.got / data.total;
       break;
     case 'ready':
       engine = data.info;
-      $('status').textContent = 'Sprache wird erkannt …';
+      bind($('status'), 'running');
       $('progress').removeAttribute('value');
       break;
     case 'partial':
@@ -224,7 +222,7 @@ function onMessage(data) {
     }
     case 'error':
       console.error(data.message);
-      stopRun('Spracherkennung fehlgeschlagen. ' + (data.message || '').split('\n')[0]);
+      stopRun('failed');
       break;
   }
 }
@@ -233,7 +231,7 @@ $('form').onsubmit = async event => {
   event.preventDefault();
   if (busy || checking || !file) return;
   const problem = limit();
-  if (problem) { $('run-message').textContent = problem; return; }
+  if (problem) { bind($('run-message'), problem); return; }
   if (!downloadAccepted) {
     info.returnValue = '';
     if (!info.open) info.showModal();
@@ -241,27 +239,28 @@ $('form').onsubmit = async event => {
   }
   const run = ++revision;
   busy = true;
+  $('partial').lang = $('language').value;
   controls();
-  $('status').textContent = 'Audiospur wird gelesen …';
+  bind($('status'), 'decoding');
   $('partial').textContent = '';
-  $('run-message').textContent = '';
+  bind($('run-message'), '');
   $('progress').removeAttribute('value');
   $('cancel').focus({ preventScroll: true });
   try {
     const audio = await decodeAudio(file);
     if (run !== revision) return;
-    if (!audio.length || audio.length > 120 * 16000) { stopRun('Eine Audiospur mit höchstens zwei Minuten wird benötigt.'); return; }
+    if (!audio.length || audio.length > 120 * 16000) { stopRun('audioLength'); return; }
     if (!worker) worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => { if (run === revision && busy) onMessage(data); };
-    worker.onerror = event => {
-      if (run === revision && busy) stopRun('Spracherkennung fehlgeschlagen. ' + (event.message || 'Das lokale Modell konnte nicht starten.'));
+    worker.onerror = () => {
+      if (run === revision && busy) stopRun('modelFailed');
     };
-    $('status').textContent = engine ? 'Sprache wird erkannt …' : 'Modell wird geladen …';
+    bind($('status'), engine ? 'running' : 'loading');
     worker.postMessage({ audio, language: $('language').value }, [audio.buffer]);
   } catch (error) {
     if (run === revision) {
       console.error(error);
-      stopRun('Die Audiospur konnte nicht verarbeitet werden. Bitte eine MP4 mit abspielbarer Audiospur wählen.');
+      stopRun('audioFailed');
     }
   }
 };
@@ -272,7 +271,7 @@ $('settings').onclick = () => {
   controls(edit);
   if (edit) $('language').focus();
 };
-$('cancel').onclick = () => stopRun('Spracherkennung abgebrochen.');
+$('cancel').onclick = () => stopRun('cancelled');
 let expectedFile;
 function browse(entry) {
   expectedFile = entry;
@@ -287,7 +286,7 @@ $('file').onchange = () => {
 $('file').oncancel = () => { expectedFile = undefined; };
 async function home() {
   await pendingOpen;
-  location.assign('./');
+  location.assign(document.querySelector('.brand').href);
 }
 $('replace').onclick = home;
 document.querySelector('.brand').addEventListener('click', event => {
@@ -314,14 +313,16 @@ document.addEventListener('drop', e => {
 });
 
 video.onloadedmetadata = () => {
-  const duration = Number.isFinite(video.duration) ? clock(video.duration) + ' · ' : '';
-  $('filemeta').textContent = duration + fileSize();
+  bind($('filemeta'), () => {
+    const duration = Number.isFinite(video.duration) ? clock(video.duration) + ' / ' : '';
+    return duration + fileSize(file.size);
+  });
   const problem = limit();
   $('transcribe').disabled = checking || !!problem;
-  if (problem) $('run-message').textContent = problem;
+  if (problem) bind($('run-message'), problem);
   video.playbackRate = Number($('speed').value);
 };
-video.onerror = () => { $('media-message').textContent = 'Der Browser kann dieses Medium nicht abspielen.'; };
+video.onerror = () => { bind($('media-message'), 'unsupported'); };
 video.ontimeupdate = video.onseeked = updatePosition;
 $('back').onclick = () => { if (video.readyState) video.currentTime = Math.max(0, video.currentTime - 2); };
 $('forward').onclick = () => { if (video.readyState) video.currentTime = Math.min(video.duration, video.currentTime + 2); };
@@ -336,22 +337,20 @@ document.addEventListener('keydown', e => {
 });
 
 function toggleVideo() {
-  if (video.paused) video.play().catch(() => { $('media-message').textContent = 'Wiedergabe nicht möglich.'; });
+  if (video.paused) video.play().catch(() => { bind($('media-message'), 'playFailed'); });
   else video.pause();
 }
 $('toggle-play').onclick = toggleVideo;
 for (const name of ['play', 'pause', 'emptied']) video.addEventListener(name, () => {
   const button = $('toggle-play');
   button.classList.toggle('playing', !video.paused);
-  button.title = video.paused ? 'Video abspielen' : 'Video pausieren';
-  button.setAttribute('aria-label', button.title);
+  label(button, video.paused ? 'play' : 'pauseVideo');
 });
 
 function setLargePreview(large) {
   source.classList.toggle('large-preview', large);
   const button = $('toggle-size');
   button.setAttribute('aria-expanded', String(large));
-  button.title = large ? 'Video verkleinern' : 'Video vergrößern';
-  button.setAttribute('aria-label', button.title);
+  label(button, large ? 'shrink' : 'enlarge');
 }
 $('toggle-size').onclick = () => setLargePreview(!source.classList.contains('large-preview'));

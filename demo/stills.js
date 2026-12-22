@@ -1,3 +1,4 @@
+import { bind, t } from './i18n.js';
 import {createCropEditor, normalizeCrop, cropPixels} from './crop.js';
 
 // Use half-open word intervals. Rounding to microseconds removes differences
@@ -161,8 +162,8 @@ export function createStills(video, clock, change, seek) {
   let editorTime, draft, draftVersion = 0, capturing = false, displayed;
   const dialog = $('still-dialog'), range = $('still-at'), size = $('still-size');
   const cropEditor = createCropEditor(dialog);
-  const message = text => { $('still-status').textContent = text; };
-  const caption = a => a.word ? '„' + a.word.text + '“' : 'Sprechpause';
+  const message = text => bind($('still-status'), text);
+  const caption = a => a.word ? t('quote', { word: a.word.text }) : t('gap');
   const anchor = time => locateStill(rows, time, duration);
   function selectAt(wordTime, position = wordTime) {
     selection = {wordTime, position};
@@ -205,8 +206,7 @@ export function createStills(video, clock, change, seek) {
     if (video.paused && resolvedAt === at && pausedTime === undefined) capture.disabled = true;
     const frameTime = video.paused && resolvedAt === at ? pausedTime ?? at : at;
     const target = anchor(selectedAt(at) ?? frameTime);
-    const label = pictures.has(target.key) ? 'Standbild ersetzen' : 'Standbild hinzufügen';
-    if (capture.textContent !== label) capture.textContent = label;
+    bind(capture, pictures.has(target.key) ? 'replaceFrame' : 'capture');
   }
   for (const name of ['loadeddata','seeking','seeked','timeupdate','resize']) video.addEventListener(name, refresh);
   function useRows(next, stored, length, anchors = wordTimes, areas = crops) {
@@ -239,7 +239,8 @@ export function createStills(video, clock, change, seek) {
       const a = anchor(chosen ?? frame.time), previous = pictures.get(a.key);
       commit([...times.filter(t => t !== previous?.time && t !== frame.time), frame.time],
         {...wordTimes, [frame.time]: a.word?.start});
-      message(caption(a) + ' · ' + clock(frame.time));
+      const capturedAt = frame.time;
+      message(() => caption(a) + ' ' + clock(capturedAt));
       const target = Array.from($('transcript').querySelectorAll('[data-still]')).find(el => Number(el.dataset.still) === frame.time);
       if (target) {
         const panel = $('transcript'), box = target.getBoundingClientRect(), bounds = panel.getBoundingClientRect();
@@ -253,7 +254,7 @@ export function createStills(video, clock, change, seek) {
           animation.onfinish = animation.oncancel = () => ghost.remove();
         }
       }
-    } catch (e) { if (source === reader) message(e.message); }
+    } catch (e) { if (source === reader) message('noFrame'); }
     finally { if (source === reader) { capturing = false; refresh(); } }
   };
   const panel = $('transcript');
@@ -264,7 +265,7 @@ export function createStills(video, clock, change, seek) {
   function displaySize() {
     const width = imageWidth();
     panel.style.setProperty('--still-width', width + 'px');
-    size.setAttribute('aria-valuetext', width + ' Pixel');
+    bind(size, () => t('pixels', { width }), 'aria-valuetext');
   }
   new ResizeObserver(() => requestAnimationFrame(displaySize)).observe(panel);
   try {
@@ -279,33 +280,35 @@ export function createStills(video, clock, change, seek) {
     if (!pic) return;
     const group = document.createElement('div'); group.className = 'still';
     const button = document.createElement('button'); button.className = 'still-image'; button.dataset.still = pic.time;
-    button.setAttribute('aria-label',(pic.crop ? 'Ausschnitt ' : '')+caption(pic)+' bei '+clock(pic.time)+' im Video zeigen');
+    bind(button, () => t(pic.crop ? 'showCrop' : 'showFrame',
+      { caption: caption(pic), time: clock(pic.time) }), 'aria-label');
     const img = document.createElement('img'); img.alt = '';
     const bounds = cropPixels(pic.crop, video.videoWidth || 1, video.videoHeight || 1);
     img.width = bounds.width; img.height = bounds.height;
     button.append(img);
     const source = decoder();
     source.read(pic.time, pic.crop).then(frame => { if (source === reader) img.src = frame.src; })
-      .catch(() => { if (source === reader) img.alt = 'Standbild konnte nicht geladen werden'; });
+      .catch(() => { if (source === reader) bind(img, 'noFrame', 'alt'); });
     button.onclick = () => seek(pic);
     const more = document.createElement('button'); more.className = 'still-more'; more.textContent = '⋯';
-    more.setAttribute('aria-label','Bildmenü bei '+clock(pic.time)); more.setAttribute('aria-haspopup','dialog');
-    more.title = 'Standbild zuschneiden, Zeitpunkt ändern, speichern oder entfernen';
+    bind(more, () => t('frameMenu', { time: clock(pic.time) }), 'aria-label'); more.setAttribute('aria-haspopup','dialog');
+    bind(more, 'frameActions', 'title');
     more.onclick = () => open(pic.time);
     group.oncontextmenu = event => { event.preventDefault(); open(pic.time); };
     const note = document.createElement('div'); note.className = 'still-caption';
     if (pic.crop) {
-      const label = document.createElement('span'); label.textContent = 'Ausschnitt';
+      const label = document.createElement('span'); bind(label, 'cropped');
       note.append(label, ' ');
     }
-    const stamp = document.createElement('span'); stamp.textContent = clock(pic.time);
+    const stamp = document.createElement('span'); bind(stamp, () => clock(pic.time));
     note.append(stamp);
     group.append(button, more, note); cell.append(group);
   }
   function previewPassage(a, time) {
     $('crop-time').textContent = clock(time);
-    $('crop-passage').textContent = a.row ? clock(a.row.start) + ' – ' + clock(a.row.end) : 'Sprechpause';
+    $('crop-passage').textContent = a.row ? clock(a.row.start) + ' – ' + clock(a.row.end) : t('gap');
     const words = $('crop-words');
+    words.lang = panel.querySelector(`[data-index="${a.index}"]`)?.closest('[lang]')?.lang || '';
     words.replaceChildren();
     for (const word of a.row?.words || []) {
       if (words.childNodes.length) words.append(' ');
@@ -330,10 +333,11 @@ export function createStills(video, clock, change, seek) {
       const a = draft === editorTime ? editingPicture() : anchor(draft), other = pictures.get(a.key);
       previewPassage(a, draft);
       const replace = other && other.time !== editorTime;
-      $('still-draft').textContent = clock(draft)+' · '+caption(a)+(replace?' · Ersetzt das Bild bei '+clock(other.time):'');
-      $('still-apply').textContent = replace?'Standbild ersetzen':'Übernehmen';
+      $('still-draft').textContent = clock(draft) + ' ' + caption(a) +
+        (replace ? ' / ' + t('replaces', { time: clock(other.time) }) : '');
+      $('still-apply').textContent = t(replace ? 'replaceFrame' : 'apply');
       $('still-apply').disabled = $('still-download').disabled = false;
-    } catch (e) { if (version === draftVersion) $('still-draft').textContent = e.message; }
+    } catch (e) { if (version === draftVersion) $('still-draft').textContent = t('noFrame'); }
   }
   const editingPicture = () => Array.from(pictures.values()).find(p => p.time === editorTime);
   let timer;
@@ -362,9 +366,9 @@ export function createStills(video, clock, change, seek) {
     } else if (JSON.stringify(area) !== JSON.stringify(crops[time])) {
       commit(times, wordTimes, areas);
     }
-    seek({...a, time}); message('Standbild bei '+clock(time));
+    seek({...a, time}); message(() => t('frameAt', { time: clock(time) }));
   };
-  $('still-remove').onclick = () => { dialog.close(); commit(times.filter(t => t !== editorTime)); message('Standbild entfernt.'); };
+  $('still-remove').onclick = () => { dialog.close(); commit(times.filter(t => t !== editorTime)); message('removed'); };
   $('still-download').onclick = async () => {
     const source = decoder(), time = draft;
     if (time === null) return;
@@ -373,8 +377,8 @@ export function createStills(video, clock, change, seek) {
       const frame = await source.read(time, area, true);
       if (source !== reader || !dialog.open) return;
       const a = document.createElement('a'); a.href = frame.src;
-      a.download = $('filename').textContent.replace(/\.[^.]+$/,'')+'-'+clock(time).replace(/[:,]/g,'-')+(area ? '-ausschnitt' : '')+'.png'; a.click();
-    } catch (e) { if (source === reader) $('still-draft').textContent = e.message; }
+      a.download = $('filename').textContent.replace(/\.[^.]+$/,'')+'-'+clock(time).replace(/[:,.]/g,'-')+(area ? t('cropSuffix') : '')+'.png'; a.click();
+    } catch (e) { if (source === reader) $('still-draft').textContent = t('noFrame'); }
   };
   return {
     setFile(source) { file = source; },

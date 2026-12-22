@@ -1,10 +1,11 @@
+import { bind, fileSize, t } from './i18n.js';
 import { recentReels, removeReel, reopenReel } from './recent-reels.js';
 
 export function initLibrary(load, browse) {
   const $ = id => document.getElementById(id);
   const list = $('recent-list'), dialog = $('remove-dialog');
   let version = 0, rendered, pending, removing = false, opening = false;
-  const notice = text => { $('landing-message').textContent = text; };
+  const notice = text => { bind($('landing-message'), text); };
 
   async function refresh() {
     if ($('landing').hidden || dialog.open || opening) return;
@@ -23,8 +24,8 @@ export function initLibrary(load, browse) {
         const name = document.createElement('strong'); name.textContent = entry.name;
         const detail = document.createElement('span');
         open.disabled = !!entry.deleting;
-        detail.textContent = entry.deleting ? 'Löschung ausstehend' : entry.missing ? 'Originaldatei auswählen' :
-          (entry.size / 1e6).toLocaleString('de-DE', {maximumFractionDigits:1}) + ' MB · Öffnen';
+        bind(detail, entry.deleting ? 'pending' : entry.missing ? 'selectOriginal' :
+          () => t('openSize', { size: fileSize(entry.size) }));
         open.append(name, detail);
         open.onclick = async () => {
           if (opening) return;
@@ -34,17 +35,17 @@ export function initLibrary(load, browse) {
           try {
             const saved = await reopenReel(entry.key);
             if (saved) await load(saved.file, {cached:saved});
-            else notice('Dieses Reel ist nicht mehr im Browser gespeichert.');
-          } catch { notice('Das Reel konnte nicht geöffnet werden. Bitte die Originaldatei wählen.'); }
+            else notice('gone');
+          } catch { notice('openFailed'); }
           finally { opening = false; open.disabled = false; if (!$('landing').hidden) refresh(); }
         };
         const remove = document.createElement('button');
-        remove.type = 'button'; remove.className = 'recent-remove'; remove.textContent = 'Löschen'; remove.dataset.key = entry.key;
-        remove.setAttribute('aria-label', entry.name + ' löschen');
+        remove.type = 'button'; remove.className = 'recent-remove'; bind(remove, 'delete'); remove.dataset.key = entry.key;
+        bind(remove, () => t('deleteFile', { name: entry.name }), 'aria-label');
         remove.onclick = () => {
           pending = entry;
           $('remove-name').textContent = entry.name;
-          $('remove-error').textContent = '';
+          bind($('remove-error'), '');
           dialog.showModal();
         };
         item.append(open, remove);
@@ -52,12 +53,12 @@ export function initLibrary(load, browse) {
       });
       list.replaceChildren(...items);
       $('recent-empty').hidden = !!items.length;
-      $('recent-empty').textContent = 'Noch keine Reels.';
+      bind($('recent-empty'), 'empty');
       if (focus?.dataset.key) {
         const next = Array.from(list.querySelectorAll('button')).find(b => b.className === focus.className && b.dataset.key === focus.dataset.key);
         (next || list.querySelector('button') || $('browse')).focus({preventScroll:true});
       }
-    } catch { rendered = undefined; $('recent-empty').hidden = false; $('recent-empty').textContent = 'Der lokale Speicher ist nicht verfügbar.'; }
+    } catch { rendered = undefined; $('recent-empty').hidden = false; bind($('recent-empty'), 'noStorage'); }
   }
 
   $('remove-cancel').onclick = () => dialog.close();
@@ -68,10 +69,10 @@ export function initLibrary(load, browse) {
     $('remove-cancel').disabled = $('remove-confirm').disabled = true;
     try {
       await removeReel(pending.key);
-      notice('Reel gelöscht.');
+      notice('deleted');
       dialog.close();
       await refresh();
-    } catch { $('remove-error').textContent = 'Löschen fehlgeschlagen. Bitte erneut versuchen.'; }
+    } catch { bind($('remove-error'), 'deleteFailed'); }
     finally {
       removing = false;
       $('remove-cancel').disabled = $('remove-confirm').disabled = false;

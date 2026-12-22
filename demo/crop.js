@@ -1,3 +1,4 @@
+import { bind } from './i18n.js';
 // Edges are fractions of the upright video frame, independent of the UI size.
 const whole = {left:0, top:0, right:1, bottom:1};
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
@@ -61,8 +62,8 @@ export function createCropEditor(dialog) {
     box = crop || whole;
     dialog.classList.toggle('cropping', active);
     selection.hidden = $('crop-transcript').hidden = $('crop-hint').hidden = !active;
-    $('still-title').textContent = active ? 'Standbild zuschneiden' : 'Standbild';
-    toggle.textContent = active ? 'Ganzes Bild' : 'Zuschneiden';
+    bind($('still-title'), active ? 'cropFrame' : 'frame');
+    bind(toggle, active ? 'whole' : 'crop');
     paint();
   }
   toggle.onclick = () => {
