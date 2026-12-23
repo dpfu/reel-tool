@@ -12,7 +12,9 @@ self.onmessage = async ({ data }) => {
       send('loading');
       model = await Transcriber.load({
         base: new URL('./', self.location).href,
-        dir: new URL('./models/q4/', self.location).href,
+        // Pages shares the verified weights with Stable. Standalone builds use their own.
+        dir: new URL(self.location.pathname.endsWith('/experimental/worker.js')
+          ? '../models/q4/' : './models/q4/', self.location).href,
         device: 'wasm', decoderDevice: 'wasm', encoder: 'fp32',
         onProgress: (got, total) => send('progress', { got, total }),
       });

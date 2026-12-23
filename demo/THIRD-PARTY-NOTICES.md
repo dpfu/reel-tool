@@ -31,3 +31,10 @@ from lucide-react 1.46.0 (assets/ui/icons/LICENSE). Interface styling was
 informed by https://github.com/dpfu/video-board. Reel Tool brand graphics © 2026 Daniel Pfurtscheller.
 
 - **Mediabunny 1.66.7**, Vanilagy and contributors, MPL-2.0. Reel Tool uses the unmodified browser module to read presentation timestamps from a local video. [Source distribution](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.7.tgz) and [license](vendor/mediabunny/LICENSE).
+
+## Experimental
+
+- [MediaPipe Tasks Vision 0.10.22-rc.20250304](https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.22-rc.20250304), including the Vision JavaScript and WebAssembly runtime, [Magic Touch float32 v1](https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite) and [Selfie Segmenter float16 v1](https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite). See [Apache-2.0](vendor/NOTICE-MediaPipe.txt).
+- Additional icons from Lucide React 1.46.0. See [Lucide license](vendor/LICENSE-Lucide).
+- [ONNX Runtime Web 1.22.0](https://www.npmjs.com/package/onnxruntime-web/v/1.22.0) for OCR. See [MIT license](vendor/ocr/LICENSE).
+- [PaddleOCR PP-OCRv5 mobile](https://github.com/PaddlePaddle/PaddleOCR), detection from pdfmarkdown-ppocrv5-models 1.0.0, [Latin recognition and character set](https://huggingface.co/itextresearch/itext-latin_PP-OCRv5_mobile_rec_infer). The dictionary includes the CTC blank and space. See [Apache-2.0](vendor/ocr/LICENSE-PaddleOCR).

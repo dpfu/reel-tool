@@ -1,4 +1,5 @@
 export default {
+  studioTip: "Bild, Schrift und Sprache starten gemeinsam. Erster Download bis ca. 360 MB, am besten im WLAN. Für alle Funktionen eine MP4 im Format 9:16 bis 2 Minuten und 128 MB wählen.",
   home: "Reel Tool – Startseite",
   replace: "Video wechseln",
   uiLanguage: "Oberflächensprache",

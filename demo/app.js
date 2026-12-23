@@ -1,3 +1,4 @@
+import {studio} from './studio.js';
 import { bind, clock, fileSize, initLanguage, label, t } from './i18n.js';
 import { decodeAudio } from './vendor/earshot/decode.js';
 import { acceptOpenEdits, clearResult, currentRecord, showResult, showStillControls, updatePosition } from './transcript.js';
@@ -11,26 +12,11 @@ initLanguage();
 const $ = id => document.getElementById(id);
 const video = $('video');
 const source = document.querySelector('.source');
+const hub=studio({video,acceptOpenEdits,stopPreview});
+let corrected=false;
 let file, url, worker, engine, result, busy = false, revision = 0;
 const maxBytes = 128 * 1024 * 1024;
 let slot, checking = false, saveFailed = false;
-
-const info = $('asr-info');
-const downloadKey = 'reel-tool:asr-download:nano-q4:v1';
-let downloadAccepted = false;
-try {
-  downloadAccepted = localStorage.getItem(downloadKey) === 'ok';
-} catch { /* Remember the decision in memory when storage is unavailable. */ }
-
-info.addEventListener('close', () => {
-  if (info.returnValue !== 'start') {
-    $('transcribe').focus();
-    return;
-  }
-  downloadAccepted = true;
-  try { localStorage.setItem(downloadKey, 'ok'); } catch { /* This visit only. */ }
-  $('form').requestSubmit();
-});
 
 function storageStatus(text, error = false) {
   bind($('storage-status'), text);
@@ -38,7 +24,7 @@ function storageStatus(text, error = false) {
 }
 
 function saveResult(data, edited) {
-  result = data;
+  result = data;corrected=edited;hub.speech(data,edited);
   try {
     saveSlot(slot, data, edited);
     saveFailed = false;
@@ -103,7 +89,7 @@ async function loadFile(next, {cached, expected} = {}) {
   storageStatus('');
   if (busy) endWorker();
   busy = false;
-  result = null;
+  hub.clear();corrected=false;result = null;
   video.pause();
   clearResult();
   const old = url;
@@ -128,7 +114,8 @@ async function loadFile(next, {cached, expected} = {}) {
   $('workspace').hidden = false;
   $('replace').hidden = false;
   controls();
-  $('filename').focus();
+  $('filename').focus({preventScroll:true});
+  $('filename').blur();
   try {
     let opened;
     if (cached) opened = cached.slot;
@@ -149,7 +136,7 @@ async function loadFile(next, {cached, expected} = {}) {
     slot = opened;
     if (slot.invalid) bind($('run-message'), 'invalid');
     if (slot.saved) {
-      result = slot.saved.result;
+      result = slot.saved.result;corrected=slot.saved.edited;
       result.source = { ...result.source, name: next.name };
       $('language').value = result.language === 'auto' ? '' : result.language;
       controls();
@@ -162,6 +149,9 @@ async function loadFile(next, {cached, expected} = {}) {
   } finally {
     if (run === revision) {
       checking = false;
+      const allow=!limit()&&!slot?.invalid&&!!slot;
+      hub.open(file,url,slot?.key,result,corrected,allow);
+      if(allow&&!result)$('form').requestSubmit();
       $('transcribe').disabled = !!limit();
       if (document.activeElement === $('filename') && result) {
         document.querySelector('[data-view="table"]').focus({ preventScroll: true });
@@ -174,7 +164,7 @@ async function loadFile(next, {cached, expected} = {}) {
 
 function stopRun(message) {
   revision++;
-  endWorker();
+  endWorker();hub.status('stopped');
   busy = false;
   $('partial').textContent = '';
   controls();
@@ -216,7 +206,7 @@ function onMessage(data) {
       showResult(result, saveResult, false, file);
       saveResult(currentRecord(), false);
       $('partial').textContent = '';
-      document.querySelector('[data-view="table"]').focus({ preventScroll: true });
+      if(!$('tool').hidden)document.querySelector('[data-view="table"]').focus({ preventScroll: true });
       window.dispatchEvent(new CustomEvent('reeltool:complete', { detail: { words: words.length, elapsed } }));
       break;
     }
@@ -232,13 +222,9 @@ $('form').onsubmit = async event => {
   if (busy || checking || !file) return;
   const problem = limit();
   if (problem) { bind($('run-message'), problem); return; }
-  if (!downloadAccepted) {
-    info.returnValue = '';
-    if (!info.open) info.showModal();
-    return;
-  }
+  if (corrected && !confirm(document.documentElement.lang==='de'?'Die neue Spracherkennung ersetzt deine korrigierte Fassung. Fortfahren?':'Replace your corrected transcript with a new recognition?')) return;
   const run = ++revision;
-  busy = true;
+  busy = true;hub.status('running');
   $('partial').lang = $('language').value;
   controls();
   bind($('status'), 'decoding');
@@ -248,6 +234,7 @@ $('form').onsubmit = async event => {
   $('cancel').focus({ preventScroll: true });
   try {
     const audio = await decodeAudio(file);
+    if(run===revision)hub.audio(audio);
     if (run !== revision) return;
     if (!audio.length || audio.length > 120 * 16000) { stopRun('audioLength'); return; }
     if (!worker) worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
@@ -286,11 +273,11 @@ $('file').onchange = () => {
 $('file').oncancel = () => { expectedFile = undefined; };
 async function home() {
   await pendingOpen;
-  location.assign(document.querySelector('.brand').href);
+  if(acceptOpenEdits()){video.pause();location.assign(document.querySelector('.brand').href)}
 }
 $('replace').onclick = home;
 document.querySelector('.brand').addEventListener('click', event => {
-  if (!checking || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   home();
 });
@@ -331,6 +318,7 @@ window.addEventListener('beforeunload', e => {
   if (!acceptOpenEdits() || saveFailed) { e.preventDefault(); e.returnValue = ''; }
 });
 document.addEventListener('keydown', e => {
+  if (e.target.isContentEditable)return;
   if (e.code !== 'Space' || document.querySelector('dialog[open]') || !file || e.target.closest('input, select, button, textarea, video, a, summary')) return;
   e.preventDefault();
   toggleVideo();

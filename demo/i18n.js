@@ -2,7 +2,7 @@ import de from './locales/de.js';
 import en from './locales/en.js';
 
 const messages = { de, en };
-const preference = 'reel-tool:ui-language';
+const preference = 'reel-studio:ui-language';
 const supported = code => code === 'de' || code === 'en';
 export let locale = 'en';
 
@@ -80,6 +80,6 @@ export function initLanguage() {
       url.searchParams.set('lang', locale);
       history.replaceState(history.state, '', url);
     }
-    refresh();
+    refresh();window.dispatchEvent(new Event('studio-locale'));
   };
 }

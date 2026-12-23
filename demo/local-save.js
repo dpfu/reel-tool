@@ -1,4 +1,4 @@
-export const transcriptPrefix = 'reel-tool:asr:v1:';
+export const transcriptPrefix = 'reel-studio:asr:v1:';
 
 export async function fileKey(file) {
   if (globalThis.crypto?.subtle && file.size <= 16 * 1024 * 1024) {

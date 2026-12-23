@@ -269,12 +269,12 @@ export function createStills(video, clock, change, seek) {
   }
   new ResizeObserver(() => requestAnimationFrame(displaySize)).observe(panel);
   try {
-    const stored = localStorage.getItem('reel-tool:still-size');
+    const stored = localStorage.getItem('reel-studio:still-size');
     if (stored !== null && Number.isFinite(Number(stored))) size.value = stored;
   } catch {}
   displaySize();
   size.oninput = displaySize;
-  size.onchange = () => { displaySize(); try { localStorage.setItem('reel-tool:still-size', size.value); } catch {} };
+  size.onchange = () => { displaySize(); try { localStorage.setItem('reel-studio:still-size', size.value); } catch {} };
   function frameCell(cell, pic) {
     cell.className = 'still-cell';
     if (!pic) return;

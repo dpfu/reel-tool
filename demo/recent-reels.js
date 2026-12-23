@@ -5,7 +5,7 @@ let database;
 function connect() {
   if (!database) {
     database = new Promise((resolve, reject) => {
-      const request = indexedDB.open('reel-tool-library', 1);
+      const request = indexedDB.open('reel-studio-library', 1);
       request.onupgradeneeded = () => {
         request.result.createObjectStore('recent', { keyPath: 'key' });
         request.result.createObjectStore('media');
@@ -32,13 +32,14 @@ async function transaction(stores, mode, run) {
   });
 }
 
-export function rememberReel(key, file) {
+export async function rememberReel(key, file) {
+  const bytes=await file.arrayBuffer();
   return transaction(['recent', 'media'], 'readwrite', (tx, done) => {
     const recent = tx.objectStore('recent');
     const read = recent.get(key);
     read.onsuccess = () => {
       if (read.result?.deleting) localStorage.removeItem(key);
-      if (!read.result || read.result.deleting) tx.objectStore('media').put(file.slice(), key);
+      if (!read.result || read.result.deleting) tx.objectStore('media').put(bytes, key);
       recent.put({key, name:file.name, type:file.type, size:file.size, modified:file.lastModified, opened:Date.now()});
       done(readTranscript(key, file.size));
     };
@@ -93,6 +94,7 @@ export async function removeReel(key) {
     };
   });
   await finishRemoval(key);
+  await clearAnalysis(key);
 }
 
 export async function recentReels() {
@@ -119,4 +121,19 @@ export async function recentReels() {
     }
   } catch { /* The media list itself is still usable. */ }
   return [...result.values()].sort((a,b) => (b.opened || 0) - (a.opened || 0) || a.name.localeCompare(b.name));
+}
+
+async function clearAnalysis(key) {
+  const sha=key.slice(transcriptPrefix.length);
+  for(const name of ['studio-ocr:'+sha,'studio-ocr:'+sha+':edits','studio-story:'+sha,'studio-frames:local:'+sha])localStorage.removeItem(name);
+  await new Promise((ok,bad)=>{
+    const req=indexedDB.open('studio-masks',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('masks');
+    req.onerror=()=>bad(req.error);
+    req.onsuccess=()=>{
+      const db=req.result,tx=db.transaction('masks','readwrite'),prefix='local:'+sha+':';
+      tx.oncomplete=()=>{db.close();ok()};tx.onabort=()=>{db.close();bad(tx.error)};
+      tx.objectStore('masks').delete(IDBKeyRange.bound(prefix,prefix+'~'));
+    };
+  });
 }

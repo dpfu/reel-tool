@@ -1,4 +1,5 @@
 export default {
+  studioTip: "Image, text and speech analysis start together. Use Wi-Fi for the first download of about 360 MB. For all features, use a 9:16 MP4 up to 2 minutes and 128 MB.",
   home: "Reel Tool – Home",
   replace: "Change video",
   uiLanguage: "Interface language",

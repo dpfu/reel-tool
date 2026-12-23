@@ -125,6 +125,17 @@ It runs tests, downloads the pinned model, verifies SHA-256 checksums and
 publishes the static site. The university portal is updated separately and may
 run a different version.
 
+Never publish research media, extracts, transcripts, annotations or identifying
+metadata, including in Git history, issues or screenshots. Use synthetic data
+outside the checkout. Review each outgoing diff and explicitly list approved
+application files in `deploy/public-files.txt`.
+
+Stable fixes go to `main`. Develop the timeline on `experimental` and test
+changes independently. Its source is public. Only a reviewed revision pinned
+on `main` is published at [Experimental](https://dpfu.github.io/reel-tool/experimental/).
+The two apps keep separate recent lists and analyses in the same browser origin.
+Export important work before testing changes.
+
 The [English](demo/locales/en.js) and [German](demo/locales/de.js) catalogs
 share keys and placeholders. Run `node --test tests/*.test.mjs` to check the
 catalogs, language selection and data handling.

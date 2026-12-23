@@ -3,8 +3,33 @@ __pycache__/
 *.pyc
 
 # Local inputs and build output.
-/demo/assets/*.mp4
-!/demo/assets/demo.mp4
+*.mp4
+*.m4v
+*.mov
+*.mkv
+*.webm
+*.mp3
+*.m4a
+*.wav
+*.ogg
+*.flac
+*.aac
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.heic
+*.gif
+*.srt
+*.vtt
+*.eaf
+*.csv
+*.tsv
+*.zip
+cases.json
+*-Spuren.json
+/research/
+/tmp/
 /dist/
 
 # Reproducible from the pinned revision in demo/model-provenance.json.

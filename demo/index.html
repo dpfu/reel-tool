@@ -5,14 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#292b2e">
   <meta http-equiv="x-dns-prefetch-control" content="off">
-  <title>Reel Tool</title>
+  <meta name="robots" content="noindex,nofollow">
+  <title>Reel Tool / Experimental</title>
   <link rel="icon" href="assets/ui/reel-tool-square.svg">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
+<link rel="stylesheet" href="studio.css">
 </head>
 <body>
   <header class="masthead">
     <a class="brand" href="./" aria-label="Reel Tool – Home" data-i18n="home:aria-label"><img src="assets/ui/reel-tool-logo-light.svg" alt="Reel Tool" width="169" height="48"></a>
+    <span id="labLabel">Experimental</span>
     <button id="replace" aria-label="Change video" title="Change video" class="quiet" hidden data-i18n="replace:aria-label replace:title"><span data-i18n="replace">Change video</span></button>
     <div id="ui-language" role="group" aria-label="Interface language" data-i18n="uiLanguage:aria-label">
       <button type="button" lang="de" data-locale="de" title="Deutsch" aria-label="Deutsch">DE</button>
@@ -26,6 +29,7 @@
         <h1 id="drop-title" data-i18n="drop">Drop video here</h1>
         <p data-i18n="local">Processed and saved in your browser. No uploads.</p>
         <button id="browse" type="button" data-i18n="browse">Open video</button>
+        <p class="studioTip" data-i18n="studioTip"></p>
       </div>
       <section id="recent" aria-labelledby="recent-title">
         <h2 id="recent-title" data-i18n="recent">Recently opened</h2>
@@ -39,7 +43,8 @@
         <div class="source-heading"><h1 id="filename" tabindex="-1"></h1>
         <p id="filemeta" class="meta"></p>
           <button id="toggle-size" aria-label="Enlarge video" aria-expanded="false" aria-controls="video" title="Enlarge video" data-i18n="enlarge:aria-label enlarge:title"></button></div>
-        <div class="stage"><video id="video" controls playsinline preload="auto"></video></div>
+        <div class="stage"><video id="video" controls playsinline preload="auto"></video><div id="bounds"></div></div>
+        <div class="scrubBar"><button id="earlier" aria-label="Vorheriges Bild">‹</button><input id="scrub" type="range" min="0" step="1" value="0" aria-label="Videoposition"><button id="later" aria-label="Nächstes Bild">›</button></div>
         <div class="transport">
           <button id="toggle-play" aria-label="Play video" title="Play video" data-i18n="play:aria-label play:title"></button>
           <output id="position" aria-live="off">00:00.00</output>
@@ -50,7 +55,36 @@
         <p class="notice" role="status" id="library-message"></p>
         <p class="notice" role="status" id="media-message"></p>
       </section>
-      <section id="tool" class="panel" aria-labelledby="tool-title">
+      <div id="desk">
+        <section id="board" class="panel">
+         <div class="boardTitle"><h2>Zeitachse</h2><span id="headTime"></span><span id="scanStatus" role="status"></span><span id="soundStatus" role="status"></span><button id="rescan">Schrift neu lesen</button><button id="textExport" title="Alle Spuren als JSON"><i data-icon="Download"></i>Spuren</button></div>
+         <progress id="scanProgress" hidden></progress>
+         <div id="switches" class="row" role="group" aria-label="Sichtbare Spuren">
+    <label><input id="showFilm" type="checkbox" checked>Bild</label>
+    <label><input id="showWave" type="checkbox" checked>Ton</label>
+    <label><input id="showVoice" type="checkbox" checked>Sprache</label>
+    <label><input id="showText" type="checkbox" checked>Schrift</label>
+    <button id="foldText" aria-controls="lanes" hidden></button>
+    <button id="mute" class="push" aria-pressed="false">Ton aus</button>
+   </div>
+
+         <div id="trackBody"><div id="lanes"></div></div>
+        </section>
+        <section id="suite" class="panel">
+         <nav id="modes">
+          <button data-panel="mix">Vergleich</button>
+          <button data-panel="tool">Transkript</button>
+          <button data-panel="story">Filmstreifen</button>
+          <button data-panel="canvas">Canvas</button>
+          <button data-panel="mask">Freistellen</button>
+         </nav>
+         <div id="mix">
+         <div class="row filters"><div class="scope" role="group" aria-label="Zeitausschnitt"><button id="fullList" aria-pressed="true">Verlauf</button><button id="atTime" aria-pressed="false">Jetzt</button></div><select class="push" aria-label="Schriftspur auswählen" id="laneSelect"></select>
+     <label><input id="hideSingles" type="checkbox"> Mehrfach</label> <label><input id="showBounds" type="checkbox" checked> Rahmen</label></div>
+    <div id="entries"></div>
+
+         </div>
+      <section id="tool" hidden class="panel" aria-labelledby="tool-title">
         <div class="panel-heading"><h2 id="tool-title" data-i18n="transcribe">Transcribe</h2><button id="settings" class="quiet" hidden data-i18n="again">Transcribe again</button></div>
         <form id="form">
           <label for="language" data-i18n="spoken">Spoken language</label>
@@ -96,12 +130,62 @@
           </div>
         </div>
       </section>
+        <div id="story" hidden>
+          <div class="row filmBar"><strong id="shotsCount"></strong><button class="push" id="setKey">Schlüsselbild setzen</button><button id="split">Teilen</button><button id="join">Verbinden</button><button id="undo">Zurück</button></div>
+          <div id="strip"></div>
+          <label id="noteLabel" for="note"></label><textarea rows="2" id="note" placeholder="Beobachtung zur Sequenz"></textarea>
+          <div class="row"><button id="snapshot">Standbild als PNG</button><button id="storyExport">Bildfolge als HTML</button></div>
+        </div>
+        <div id="visual" hidden><section id="mask" hidden>
+ <article class="dark splitView">
+   <div><div class="viewtitle"><span>Auswahl</span><span id="coords"></span></div><div class="picture"><canvas id="work"></canvas><div id="ring" hidden></div></div></div>
+   <div><div class="viewtitle"><span>Freistellung</span><span id="percent"></span></div><div class="picture checker"><canvas id="preview"></canvas></div></div>
+ </article>
+ <aside class="paper sidebar">
+   <div class="row heading"><div><p class="kicker">02 / Bildbestandteile</p><h1>Freistellen</h1></div></div>
+   <div class="inside">
+    <div class="row visualStep"></div>
+    <div id="maskTools"><h3>Maske erzeugen</h3>
+    <div class="grid"><button data-mode="magic"><i data-icon="MousePointer2"></i>Objekt anklicken</button><button id="person"><i data-icon="PersonStanding"></i>Person</button><button data-mode="rect"><i data-icon="SquareDashed"></i>Rechteck</button></div>
+    <h3>Auswahl korrigieren</h3>
+    <div class="row"><button data-mode="paint"><i data-icon="Brush"></i>Ergänzen</button><button data-mode="erase"><i data-icon="Eraser"></i>Radieren</button><button id="undoMask" title="Rückgängig" aria-label="Rückgängig"><i data-icon="Undo2"></i></button><button id="clear" title="Leeren" aria-label="Leeren"><i data-icon="Trash2"></i></button></div>
+    <label class="row slider">Pinsel<input type="range" id="brush" min="4" max="140" value="42"><output id="brushSize"></output></label>
+
+    <label for="layerName">Name der Ebene</label><input id="layerName" type="text" maxlength="60" value="Person"></div><p id="tip" role="status"></p>
+    <div class="row actions"><button id="png"><i data-icon="Download"></i>PNG</button><button class="primary" id="accept">In Canvas übernehmen <i data-icon="ArrowRight"></i></button></div>
+    <button class="link" data-go="canvas">Vorhandene Ebenen ansehen</button>
+   </div>
+ </aside>
+</section>
+<section id="canvas" hidden>
+ <article class="dark stackView"><div class="row stackTitle"><strong id="figTitle">Bildaufbau</strong><span class="push" id="viewLabel"></span></div>
+   <canvas id="figure"></canvas>
+   <div class="row rangebar"><button id="flat"><i data-icon="Blend"></i>Zusammen</button><input id="spread" aria-label="Abstand der Ebenen" type="range" min="0" max="100" value="90"><button id="explode"><i data-icon="Layers"></i>Auffächern</button></div>
+ </article>
+ <aside class="paper sidebar">
+  <div class="row heading"><div><p class="kicker">03 / Gleichzeitigkeit</p><h1>Canvas</h1></div></div>
+  <div class="inside">
+   <div class="row visualStep"></div>
+   <div class="row"><h3>Ebenen</h3><button class="push link" id="all">Alle zeigen</button></div>
+   <div id="layers"></div>
+   <button id="new" class="link"><i data-icon="Plus"></i>Weitere Ebene freistellen</button>
+   <p class="info">Klicke auf eine Ebene für die Einzelansicht. Verdecktes bleibt ausgespart. Die Masken sind bearbeitbare Vorschläge.</p>
+   <div class="actions row"><button id="saveFigure" class="primary"><i data-icon="Download"></i>Ansicht als PNG</button><button id="backFilm">Filmstreifen</button></div>
+  </div>
+ </aside>
+</section>
+<div id="marks" class="row" hidden></div>
+</div>
+        </section>
+       </div>
     </div>
   </main>
+  <div id="toast" role="status" hidden></div>
   <footer class="app-footer">
+    <a href="../">Reel Tool / Stable</a>
     <details>
       <summary data-i18n="licenses">Licenses</summary>
-      <a href="https://git.uibk.ac.at/c608169/reel-tool/-/tree/v0.4.0" data-i18n="source">Source code (GPL-3.0-only)</a>
+      <a href="https://git.uibk.ac.at/c608169/reel-tool/-/tree/experimental" data-i18n="source">Source code (GPL-3.0-only)</a>
       <a href="THIRD-PARTY-NOTICES.md" download data-i18n="notices">Third-party notices</a>
     </details>
   </footer>
@@ -153,15 +237,6 @@
       <button type="button" id="remove-confirm" data-i18n="delete">Delete</button>
     </div>
   </dialog>
-  <dialog id="asr-info" aria-labelledby="asr-info-title" aria-describedby="asr-info-description">
-    <div class="info-body">
-      <h2 id="asr-info-title" data-i18n="modelTitle">Download speech model?</h2>
-      <p id="asr-info-description" data-i18n="modelBody">Your browser will download the speech model once (about 310 MB).</p>
-    </div>
-    <form method="dialog" class="info-actions">
-      <button value="start" class="primary" autofocus data-i18n="startDownload">Download and start</button>
-      <button value="cancel" data-i18n="cancel">Cancel</button>
-    </form>
-  </dialog>
+
 </body>
 </html>
