@@ -128,6 +128,26 @@ die Anwendung, lädt das festgelegte Sprachmodell, prüft die SHA-256-Prüfsumme
 und veröffentlicht die statische Website. Das UIBK-Portal wird separat
 aktualisiert und kann daher einen anderen Versionsstand zeigen.
 
+Forschungsmedien, Ausschnitte, Transkripte, Annotationen und identifizierende
+Metadaten niemals veröffentlichen, auch nicht im Git-Verlauf, in Issues oder
+Screenshots. Synthetische Testdaten außerhalb des Checkouts verwenden. Vor
+dem Push alle Änderungen prüfen und freigegebene Anwendungsdateien einzeln
+in `deploy/public-files.txt` aufführen.
+
+Stable-Fixes gehen auf `main`. Die Zeitachse wird auf `experimental` unabhängig
+weiterentwickelt und getestet. Der Quellcode ist öffentlich. Unter
+[Experimental](https://dpfu.github.io/reel-tool/experimental/) erscheint nur ein
+auf `main` festgelegter, geprüfter Stand. Beide Apps speichern Listen und Analysen
+getrennt im selben Browser-Ursprung. Wichtige Arbeit vor dem Testen exportieren.
+
+Für eine neue Vorschau den getesteten Experimental-Commit nach GitLab pushen
+und die Spiegelung auf GitHub prüfen. Auf `main` die vollständige Commit-ID in
+[`deploy/experimental.rev`](deploy/experimental.rev) setzen. Sobald der Commit
+und das Sprachmodell lokal vorliegen, `python3 scripts/build_pages.py dist/pages`
+mit einem neuen Zielordner ausführen. Beide Seiten vor dem Push prüfen.
+Für einen Rollback die vorherige ID wieder eintragen. Bei normalen Bugfixes
+bleibt die ID unverändert. `build_site.py` baut weiterhin nur die ausgecheckte App.
+
 Die Sprachdateien [Deutsch](demo/locales/de.js) und [Englisch](demo/locales/en.js)
 verwenden dieselben Schlüssel und Platzhalter. Mit `node --test tests/*.test.mjs`
 prüfst du die Sprachdateien, die Sprachauswahl und die Datenverarbeitung.
